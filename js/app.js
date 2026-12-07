@@ -14,6 +14,7 @@ import { ELEMENTS_TENSOR, TENSOR_BY_SYMBOL } from '../data/elements_tensor.js';
 import { deriveTensor } from './engine/physics/electronicConfig.js';
 import { react } from './engine/reactor.js';
 import { Visualizer3D } from './molecule3d.js';
+import { initMidnightTourist, scrambleTo, boostAsciiAtmosphere } from './midnight-tourist.js';
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -220,8 +221,8 @@ function openModal(symbol) {
   const phase = elementPhaseAt(tensor, state.T);
 
   $('#modal-symbol').textContent = tensor.symbol;
-  $('#modal-symbol').style.color = tensor.color || '#38bdf8';
-  $('#modal-name').textContent = tensor.name;
+  $('#modal-symbol').style.color = tensor.color || '#D97B59';
+  scrambleTo($('#modal-name'), tensor.name, 180);
   $('#modal-number').textContent = `Z = ${tensor.Z}`;
   $('#modal-category-badge').textContent = titleCase(tensor.category);
   $('#modal-state-badge').textContent = `${PHASE_LABEL[phase] || phase} at ${Math.round(state.T)} K`;
@@ -416,6 +417,7 @@ async function compute() {
     return;
   }
   state.busy = true;
+  boostAsciiAtmosphere(1400, 2.4);
   const btn = $('#synthesize-btn');
   btn.classList.add('loading');
   btn.disabled = true;
@@ -588,7 +590,7 @@ function renderResult(result, input) {
       <div class="candidate-row">
         <span class="candidate-formula">${esc(c.formula)}</span>
         <span class="candidate-kind">${esc(titleCase(c.kind))} · ${esc(PHASE_LABEL[c.phase] || c.phase)}</span>
-        <span class="candidate-bar"><span style="width:${pct}%;background:${negative ? 'var(--accent-cyan)' : 'var(--accent-rose)'}"></span></span>
+        <span class="candidate-bar"><span style="width:${pct}%;background:${negative ? 'var(--accent-coral)' : 'var(--accent-amber)'}"></span></span>
         <span class="candidate-g mono">${c.deltaG == null ? '—' : `${fmt(c.deltaG, 1)} kJ`}</span>
         ${c.estimated ? '<span class="kind-chip est">est</span>' : ''}
       </div>`;
@@ -766,6 +768,7 @@ function bindControls() {
 // Boot
 // ---------------------------------------------------------------------------
 function boot() {
+  initMidnightTourist();
   buildPeriodicTable();
   bindCrucibleEvents();
   bindBenchmarks();

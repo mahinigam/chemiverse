@@ -47,7 +47,7 @@ export class Visualizer3D {
     const height = Math.max(1, this.container.clientHeight || 380);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x070a11, 0.015);
+    this.scene.fog = new THREE.FogExp2(0x141416, 0.015);
 
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.05, 500);
     this.camera.position.set(0, 1.6, 9);
@@ -69,23 +69,23 @@ export class Visualizer3D {
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.26));
-    const hemi = new THREE.HemisphereLight(0x9ecbff, 0x0a0d16, 0.32);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.28));
+    const hemi = new THREE.HemisphereLight(0xe4e4e8, 0x1b1b1d, 0.34);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xffffff, 0.95);
+    const key = new THREE.DirectionalLight(0xf2ece1, 0.95);
     key.position.set(6, 9, 8);
     this.scene.add(key);
 
-    const rim = new THREE.PointLight(0x38bdf8, 0.75, 40);
+    const rim = new THREE.PointLight(0xd97b59, 0.85, 40);
     rim.position.set(-7, -3, 5);
     this.scene.add(rim);
 
-    const warm = new THREE.PointLight(0xf472b6, 0.3, 36);
+    const warm = new THREE.PointLight(0xe8a382, 0.38, 36);
     warm.position.set(5, -5, -6);
     this.scene.add(warm);
 
-    const fill = new THREE.DirectionalLight(0x93c5fd, 0.2);
+    const fill = new THREE.DirectionalLight(0xa8a8b0, 0.24);
     fill.position.set(-4, -6, -5);
     this.scene.add(fill);
 
@@ -192,14 +192,14 @@ export class Visualizer3D {
 
     const halo = this._track(new THREE.Mesh(
       this._track(new THREE.SphereGeometry(nucleusR * 1.5, 20, 20)),
-      this._track(new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.08, wireframe: true })),
+      this._track(new THREE.MeshBasicMaterial({ color: 0xd97b59, transparent: true, opacity: 0.1, wireframe: true })),
     ));
     nucleus.add(halo);
     this.root.add(nucleus);
 
     const electronGeom = this._track(new THREE.SphereGeometry(0.075, 12, 12));
     const electronMat = this._track(new THREE.MeshStandardMaterial({
-      color: 0x7dd3fc, emissive: 0x0369a1, emissiveIntensity: 1.4, roughness: 0.2, metalness: 0.1,
+      color: 0xe8a382, emissive: 0x6e4b3a, emissiveIntensity: 1.3, roughness: 0.25, metalness: 0.1,
     }));
 
     shells.forEach((count, shellIdx) => {
@@ -210,9 +210,9 @@ export class Visualizer3D {
       const ring = this._track(new THREE.Mesh(
         this._track(new THREE.RingGeometry(radius - 0.012, radius + 0.012, 96)),
         this._track(new THREE.MeshBasicMaterial({
-          color: shellIdx === shells.length - 1 ? 0x38bdf8 : 0x64748b,
+          color: shellIdx === shells.length - 1 ? 0xd97b59 : 0x6e6e74,
           transparent: true,
-          opacity: shellIdx === shells.length - 1 ? 0.55 : 0.25,
+          opacity: shellIdx === shells.length - 1 ? 0.6 : 0.28,
           side: THREE.DoubleSide,
         })),
       ));
@@ -361,7 +361,7 @@ export class Visualizer3D {
     const geom = this._track(new THREE.BufferGeometry());
     geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     const mat = this._track(new THREE.LineBasicMaterial({
-      color: 0x7dd3fc, transparent: true, opacity: 0.34,
+      color: 0xd97b59, transparent: true, opacity: 0.38,
     }));
     this.root.add(new THREE.LineSegments(geom, mat));
   }
