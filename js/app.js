@@ -14,7 +14,29 @@ import { ELEMENTS_TENSOR, TENSOR_BY_SYMBOL } from '../data/elements_tensor.js';
 import { deriveTensor } from './engine/physics/electronicConfig.js';
 import { react } from './engine/reactor.js';
 import { Visualizer3D } from './molecule3d.js';
-import { initMidnightTourist, scrambleTo, boostAsciiAtmosphere } from './midnight-tourist.js';
+import { LivingField } from '../design-os/living-field.js';
+import { scrambleText, playTick } from '../design-os/kinetic-primitives.js';
+
+let livingField = null;
+let foleyEnabled = false;
+let stateResetTimer = null;
+
+function setKmState(nextState, revertMs = 0) {
+  if (stateResetTimer) {
+    clearTimeout(stateResetTimer);
+    stateResetTimer = null;
+  }
+  livingField?.setState(nextState);
+  const probe = document.getElementById('hero-probe');
+  if (probe) probe.setAttribute('data-state', nextState);
+  if (revertMs > 0) {
+    stateResetTimer = setTimeout(() => setKmState('idle'), revertMs);
+  }
+}
+
+function triggerFoley(type = 'click') {
+  if (foleyEnabled) playTick(type);
+}
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -221,8 +243,9 @@ function openModal(symbol) {
   const phase = elementPhaseAt(tensor, state.T);
 
   $('#modal-symbol').textContent = tensor.symbol;
-  $('#modal-symbol').style.color = tensor.color || '#D97B59';
-  scrambleTo($('#modal-name'), tensor.name, 180);
+  $('#modal-symbol').style.color = tensor.color || 'var(--accent-primary)';
+  scrambleText($('#modal-name'), tensor.name, { duration: 200 });
+  triggerFoley('click');
   $('#modal-number').textContent = `Z = ${tensor.Z}`;
   $('#modal-category-badge').textContent = titleCase(tensor.category);
   $('#modal-state-badge').textContent = `${PHASE_LABEL[phase] || phase} at ${Math.round(state.T)} K`;
@@ -417,7 +440,8 @@ async function compute() {
     return;
   }
   state.busy = true;
-  boostAsciiAtmosphere(1400, 2.4);
+  setKmState('thinking');
+  triggerFoley('click');
   const btn = $('#synthesize-btn');
   btn.classList.add('loading');
   btn.disabled = true;
@@ -433,8 +457,12 @@ async function compute() {
     const result = await runReaction(input);
     state.lastResult = result;
     renderResult(result, input);
+    setKmState('surge', 1400);
+    triggerFoley('confirm');
   } catch (error) {
     showStatus(`Reaction failed: ${error.message}`, 'error');
+    setKmState('error', 1600);
+    triggerFoley('error');
   } finally {
     state.busy = false;
     btn.classList.remove('loading');
@@ -762,13 +790,50 @@ function bindControls() {
   // Keep the inert "ESC" badge honest.
   const searchKey = $('.search-key-badge');
   if (searchKey) searchKey.textContent = 'ESC';
+
+  // KM-OS Mood, Field & Foley Controls
+  const moods = ['observatory', 'nocturne', 'almanac', 'solstice'];
+  let moodIdx = 0;
+  $('#mood-pill')?.addEventListener('click', () => {
+    moodIdx = (moodIdx + 1) % moods.length;
+    const mood = moods[moodIdx];
+    document.documentElement.setAttribute('data-mood', mood);
+    scrambleText($('#mood-text'), `MOOD: ${mood.toUpperCase()}`);
+    triggerFoley('click');
+  });
+
+  const fields = [
+    ['quantumWavefield', 'QUANTUM'],
+    ['constellation', 'CONSTELLATION'],
+    ['topography', 'TOPOGRAPHY'],
+    ['orbital', 'ORBITAL'],
+    ['currents', 'CURRENTS'],
+  ];
+  let fieldIdx = 0;
+  $('#field-pill')?.addEventListener('click', () => {
+    fieldIdx = (fieldIdx + 1) % fields.length;
+    const [behavior, label] = fields[fieldIdx];
+    livingField?.setBehavior(behavior);
+    scrambleText($('#field-text'), `FIELD: ${label}`);
+    triggerFoley('click');
+  });
+
+  $('#foley-pill')?.addEventListener('click', () => {
+    foleyEnabled = !foleyEnabled;
+    scrambleText($('#foley-text'), `FOLEY: ${foleyEnabled ? 'ON' : 'OFF'}`);
+    if (foleyEnabled) playTick('confirm');
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
 function boot() {
-  initMidnightTourist();
+  const asciiCanvas = document.getElementById('ascii-canvas');
+  if (asciiCanvas) {
+    livingField = new LivingField(asciiCanvas, { behavior: 'quantumWavefield' });
+    livingField.start();
+  }
   buildPeriodicTable();
   bindCrucibleEvents();
   bindBenchmarks();

@@ -1,15 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-mood="observatory">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Periodic System & Universal Chemical Instrument — Midnight Tourist</title>
+  <title>Periodic System & Universal Chemical Instrument — Kinetic Monochrome OS</title>
   <meta name="description" content="A first-principles chemistry engine: 118 elements, constrained Gibbs minimisation, exact stoichiometry, VSEPR molecules, and crystal lattices.">
-  <meta name="theme-color" content="#1B1B1D">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%231B1B1D'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%23D97B59'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%23F2ECE1'/%3E%3Crect x='3' y='3' width='2' height='2' fill='%23E8A382'/%3E%3Crect x='11' y='11' width='2' height='2' fill='%23E8A382'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#121417">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%23121417'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%23E2A459'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%23E6ECF5'/%3E%3Crect x='3' y='3' width='2' height='2' fill='%23F2C384'/%3E%3Crect x='11' y='11' width='2' height='2' fill='%23F2C384'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="design-os/tokens.css">
   <link rel="stylesheet" href="css/style.css">
   <!-- Three.js and OrbitControls (global build for the visualiser) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -20,21 +21,21 @@
   <!-- Layer 1: Living Monochrome ASCII Atmosphere -->
   <canvas id="ascii-canvas" aria-hidden="true"></canvas>
 
-  <!-- Layer 2: Floating Pixel Focal Sprite (Orbital Probe) -->
-  <div class="hero-sprite" aria-hidden="true">
-    <svg viewBox="0 0 24 14" xmlns="http://www.w3.org/2000/svg" class="pixel-sprite">
+  <!-- Layer 2: Floating Pixel Focal Entity (Atomic Probe) -->
+  <div class="hero-sprite" id="hero-probe" data-state="idle" aria-hidden="true">
+    <svg viewBox="0 0 24 14" xmlns="http://www.w3.org/2000/svg" class="km-pixel">
       <!-- Orbital ring pixels -->
-      <rect x="3" y="6" width="2" height="1" fill="#6E4B3A"/>
-      <rect x="19" y="6" width="2" height="1" fill="#6E4B3A"/>
-      <rect x="1" y="7" width="2" height="1" fill="#E8A382"/>
-      <rect x="21" y="7" width="2" height="1" fill="#E8A382"/>
+      <rect x="3" y="6" width="2" height="1" style="fill: var(--accent-deep)"/>
+      <rect x="19" y="6" width="2" height="1" style="fill: var(--accent-deep)"/>
+      <rect x="1" y="7" width="2" height="1" style="fill: var(--accent-highlight)"/>
+      <rect x="21" y="7" width="2" height="1" style="fill: var(--accent-highlight)"/>
       <!-- Probe / Nucleus core -->
-      <rect x="9" y="3" width="6" height="8" fill="#6E4B3A"/>
-      <rect x="8" y="4" width="8" height="6" fill="#D97B59"/>
-      <rect x="10" y="5" width="4" height="4" fill="#E8A382"/>
-      <rect id="probe-beacon" x="11" y="6" width="2" height="2" fill="#F2ECE1"/>
+      <rect x="9" y="3" width="6" height="8" style="fill: var(--accent-deep)"/>
+      <rect x="8" y="4" width="8" height="6" style="fill: var(--accent-primary)"/>
+      <rect x="10" y="5" width="4" height="4" style="fill: var(--accent-highlight)"/>
+      <rect id="probe-beacon" x="11" y="6" width="2" height="2" style="fill: var(--ink-primary)"/>
       <!-- Electron pixel -->
-      <rect x="17" y="2" width="2" height="2" fill="#F2ECE1"/>
+      <rect x="17" y="2" width="2" height="2" style="fill: var(--ink-primary)"/>
     </svg>
   </div>
 
@@ -45,25 +46,31 @@
       <div class="header-inner">
         <div class="brand-group">
           <div class="instrument-glyph">
-            <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" class="pixel-sprite">
-              <rect x="6" y="6" width="4" height="4" fill="#D97B59"/>
-              <rect x="7" y="7" width="2" height="2" fill="#F2ECE1"/>
-              <rect x="2" y="2" width="2" height="2" fill="#E8A382"/>
-              <rect x="12" y="12" width="2" height="2" fill="#E8A382"/>
-              <rect x="12" y="2" width="2" height="2" fill="#6E4B3A"/>
-              <rect x="2" y="12" width="2" height="2" fill="#6E4B3A"/>
+            <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" class="km-pixel">
+              <rect x="6" y="6" width="4" height="4" style="fill: var(--accent-primary)"/>
+              <rect x="7" y="7" width="2" height="2" style="fill: var(--ink-primary)"/>
+              <rect x="2" y="2" width="2" height="2" style="fill: var(--accent-highlight)"/>
+              <rect x="12" y="12" width="2" height="2" style="fill: var(--accent-highlight)"/>
+              <rect x="12" y="2" width="2" height="2" style="fill: var(--accent-deep)"/>
+              <rect x="2" y="12" width="2" height="2" style="fill: var(--accent-deep)"/>
             </svg>
           </div>
           <div class="brand-text">
             <div class="brand-title">PERIODIC SYSTEM // CHEMIVERSE</div>
-            <div class="brand-meta">IUPAC 118 · FIRST-PRINCIPLES GIBBS &amp; VSEPR INSTRUMENT</div>
+            <div class="brand-meta">KM-OS · 118 ELEMENTS · GIBBS &amp; VSEPR INSTRUMENT</div>
           </div>
         </div>
 
         <div class="header-nav">
-          <button type="button" class="hud-pill" id="track-pill" title="Cycle instrument telemetry channel">
+          <button type="button" class="hud-pill" id="mood-pill" title="Cycle KM-OS adaptive mood">
             <span class="icon-warm stepped-pulse">●</span>
-            <span id="track-text">SYS // 118 ONLINE</span>
+            <span id="mood-text">MOOD: OBSERVATORY</span>
+          </button>
+          <button type="button" class="hud-pill" id="field-pill" title="Cycle living ASCII field behavior">
+            <span id="field-text">FIELD: QUANTUM</span>
+          </button>
+          <button type="button" class="hud-pill" id="foley-pill" title="Toggle WebAudio tactile foley">
+            <span id="foley-text">FOLEY: OFF</span>
           </button>
           <a href="#reaction-lab-section" class="btn-retro btn-retro-primary">
             <span>[ REACTION CHAMBER ]</span>
