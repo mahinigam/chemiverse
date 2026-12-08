@@ -33,7 +33,7 @@
 
   --ink-primary:      #ECECEF;
   --ink-secondary:    #9A9AA4;
-  --ink-muted:        #62626C;
+  --ink-muted:        #85858F;
 
   --accent-primary:   #D97B59;
   --accent-highlight: #ECA78B;
@@ -63,15 +63,16 @@
 
   --ink-primary:      #1E1D1A;
   --ink-secondary:    #5B564E;
-  --ink-muted:        #8E877B;
+  --ink-muted:        #666057;
 
-  --accent-primary:   #C84B31;
-  --accent-highlight: #E06D53;
+  /* Deep vermilion keeps small text and primary buttons at 4.5:1+ on newsprint. */
+  --accent-primary:   #A63A24;
+  --accent-highlight: #B23F26;
   --accent-deep:      #7A2B1B;
   --accent-contrast:  #FAF7F2;
 
-  --state-ok:         #4A7A58;
-  --state-warn:       #B87A24;
+  --state-ok:         #3F6B4C;
+  --state-warn:       #8A5A12;
   --state-err:        #B83227;
 
   --border-subtle:    rgba(30, 29, 26, 0.11);
@@ -93,7 +94,7 @@
 
   --ink-primary:      #E6ECF5;
   --ink-secondary:    #8D99AB;
-  --ink-muted:        #525D6E;
+  --ink-muted:        #7E8A9D;
 
   --accent-primary:   #E2A459;
   --accent-highlight: #F2C384;
@@ -123,7 +124,7 @@
 
   --ink-primary:      #F5EDE2;
   --ink-secondary:    #B5A495;
-  --ink-muted:        #78695D;
+  --ink-muted:        #9A8A7C;
 
   --accent-primary:   #E3924B;
   --accent-highlight: #F5B576;

@@ -74,24 +74,45 @@ export class LivingField {
   }
 
   static BEHAVIORS = {
-    // Domain-tailored Chemiverse orbital wavefunction & nodal contour field
+    // Domain-tailored Chemiverse orbital wavefunction & nodal contour field.
+    // Nodal shells breathe outward from the nucleus; angular lobes phase-shift
+    // against them so crests read as orbital interference rather than noise.
     quantumWavefield(x, y, ctx) {
       const { t, cols, rows, mx, my, state } = ctx;
-      const dx = (x - cols * 0.5 + mx * 3.5) * 0.64;
-      const dy = y - rows * 0.48 + my * 2.2;
+      const cx = cols * 0.5 + mx * 4.2;
+      const cy = rows * 0.46 + my * 2.4;
+      const dx = (x - cx) * 0.66;
+      const dy = y - cy;
       const r = Math.hypot(dx, dy);
       const theta = Math.atan2(dy, dx);
-      const dir = state === 'thinking' ? 1 : -1;
-      const psi =
-        Math.sin(r * 0.36 + dir * t * 1.4 + Math.cos(theta * 2 + t * 0.5) * 1.2) *
-        Math.cos(theta * 3 - t * 0.4);
+      const swirl = state === 'thinking' ? t * 1.9
+        : state === 'surge' ? -t * 1.5
+        : state === 'error' ? t * 2.3
+        : t * 0.48;
+      const shell = Math.sin(r * 0.52 - swirl + Math.cos(theta * 2 + t * 0.35) * 1.35);
+      const lobe = Math.cos(theta * 3 + r * 0.14 - t * 0.22);
+      const psi = shell * 0.82 + lobe * 0.18;
 
-      if (psi > 0.72) return { ch: state === 'surge' ? '*' : '+', level: 4 };
-      if (psi > 0.48) return { ch: (x + y) % 2 ? '/' : '\\', level: 3 };
-      if (psi > 0.25 && (x + y) % 3 === 0) return { ch: ':', level: 2 };
-      if (Math.sin(x * 19.3 + y * 43.7) > 0.991) {
-        return { ch: Math.sin(t * 2.5 + x) > 0 ? '.' : '`', level: 2 };
+      if (psi > 0.92) return { ch: state === 'surge' ? '*' : '+', level: 4 };
+      if (psi > 0.78) return { ch: (x + y) % 2 ? '/' : '\\', level: 3 };
+      if (psi > 0.60 && (x + y) % 3 === 0) return { ch: '·', level: 2 };
+      if (psi > 0.42 && (x * y) % 5 === 0) return { ch: '.', level: 1 };
+      if (Math.sin(x * 19.3 + y * 43.7) > 0.996) {
+        return { ch: Math.sin(t * 2.5 + x) > 0 ? '`' : '.', level: 1 };
       }
+      return null;
+    },
+
+    // Crystal-plane lattice: sparse nodes and cleavage traces.
+    lattice(x, y, ctx) {
+      const { t } = ctx;
+      const gx = (x + 3) % 7;
+      const gy = (y + 2) % 5;
+      const drift = Math.sin(t * 0.45 + y * 0.22 + x * 0.08);
+      if (gx === 0 && gy === 2) return { ch: '+', level: 3 };
+      if (gy === 0 && gx === 3) return { ch: '·', level: 1 };
+      if (drift > 0.93 && (x + y) % 2 === 0) return { ch: '/', level: 2 };
+      if (drift < -0.95 && (x + y) % 3 === 0) return { ch: '\\', level: 2 };
       return null;
     },
 
@@ -171,6 +192,9 @@ export class LivingField {
         ctx.fillRect(0, 0, this.w, this.h);
         ctx.font = `${Math.floor(cellH * 0.85)}px "JetBrains Mono", monospace`;
         ctx.textBaseline = 'top';
+        // Thermal regime drives the substrate: colder reads starker, hotter
+        // reads more energetic. Never louder than the crisp HUD in front of it.
+        ctx.globalAlpha = Math.max(0.7, Math.min(1, 0.66 + this.intensity * 0.24));
 
         const fn = typeof this.behavior === 'function'
           ? this.behavior
@@ -207,6 +231,8 @@ export class LivingField {
             }
           }
         }
+
+        ctx.globalAlpha = 1;
       }
       if (!reduced || this.time < 0.05) {
         this.raf = requestAnimationFrame(loop);

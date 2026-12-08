@@ -169,16 +169,41 @@ performs a deterministic 600-pair binary conservation sweep.
 
 ---
 
-## Design
+## Design — Kinetic Monochrome OS
 
-- Obsidian base with translucent glass panels, specular edges, and restrained
-  spectral accents.
-- Plus Jakarta Sans for the interface and JetBrains Mono for data.
-- Element colours come from the tensor palette and are reused in the 3D
-  viewport legend.
-- Responsive down to phone width; the periodic table scrolls horizontally
-  inside its stage, while the rest of the layout stacks.
-- Reduced-motion preference disables animation.
+The interface is an implementation of **Kinetic Monochrome OS (KM-OS)**. The
+adaptation is recorded in `design-os/DESIGN_SOUL.md`; the reusable engine lives
+in `design-os/living-field.js`, `design-os/kinetic-primitives.js`, and
+`design-os/tokens.css`.
+
+- **Project soul:** an orbital wavefunction field. Nodal shells breathe out from
+  a centre, angular lobes phase-shift against them, and the field becomes a
+  crystal-plane lattice on demand. Gibbs solving swirls it inward; reaction
+  completion bursts it outward; errors glitch it.
+- **85 / 15 contrast:** almost all pixels are matte charcoal, warm newsprint,
+  obsidian, or espresso monochrome. Warm ochre, terracotta, and sand are
+  reserved for the atomic probe, staged elements, the primary compute action,
+  live status, and the focal metric values.
+- **Four moods:** `observatory` (default), `nocturne`, `almanac`, and
+  `solstice`, switchable from the header rail through `<html data-mood>`.
+  Moods persist in local storage.
+- **Focal entity:** a handcrafted pixel atomic probe in the lower-right corner
+  with `idle`, `thinking`, `surge`, and `error` postures.
+- **Honest typography:** JetBrains Mono and tabular numerals throughout, with
+  Silkscreen reserved for the instrument wordmark. Box-drawing corner ticks,
+  dashed structural dividers, and character-native readouts (`asciiBar`,
+  `brailleSparkline`, braille loading glyphs) carry the data.
+- **Whole-environment statefulness:** searching, thermal scrubbing, solving,
+  success, and failure move the field, the probe, and the HUD together. Tactile
+  WebAudio foley is optional and off by default.
+- **Accessibility:** focus-visible rings, dialog focus containment, labelled
+  controls, an `aria-live` reaction status, and a full
+  `prefers-reduced-motion` fallback that calms the field and stops stepped
+  animation.
+
+The periodic table scrolls horizontally inside its stage on narrow screens;
+the rest of the layout stacks. Element colours from the tensor palette are
+reused in the 3D viewport legend.
 
 ---
 

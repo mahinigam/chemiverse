@@ -15,11 +15,29 @@ import { deriveTensor } from './engine/physics/electronicConfig.js';
 import { react } from './engine/reactor.js';
 import { Visualizer3D } from './molecule3d.js';
 import { LivingField } from '../design-os/living-field.js';
-import { scrambleText, playTick } from '../design-os/kinetic-primitives.js';
+import {
+  scrambleText, asciiBar, brailleSparkline, playTick,
+} from '../design-os/kinetic-primitives.js';
 
 let livingField = null;
 let foleyEnabled = false;
 let stateResetTimer = null;
+let solveTimer = null;
+let lastFocusedBeforeModal = null;
+let lastPhaseLabel = '';
+let moodIndex = 0;
+let fieldIndex = 0;
+let searchPulseTimer = null;
+
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+function readPreference(key) {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+
+function writePreference(key, value) {
+  try { window.localStorage.setItem(key, value); } catch { /* storage can be unavailable */ }
+}
 
 function setKmState(nextState, revertMs = 0) {
   if (stateResetTimer) {
@@ -27,8 +45,11 @@ function setKmState(nextState, revertMs = 0) {
     stateResetTimer = null;
   }
   livingField?.setState(nextState);
+  document.body.dataset.kmState = nextState;
   const probe = document.getElementById('hero-probe');
   if (probe) probe.setAttribute('data-state', nextState);
+  const probeLabel = document.getElementById('probe-state');
+  if (probeLabel) probeLabel.textContent = nextState.toUpperCase();
   if (revertMs > 0) {
     stateResetTimer = setTimeout(() => setKmState('idle'), revertMs);
   }
@@ -103,6 +124,44 @@ function derived(symbol) {
 const visualizers = { element: null, reaction: null };
 
 // ---------------------------------------------------------------------------
+// KM-OS mood & field registry
+// ---------------------------------------------------------------------------
+const MOODS = ['observatory', 'nocturne', 'almanac', 'solstice'];
+const FIELDS = [
+  ['quantumWavefield', 'QUANTUM'],
+  ['lattice', 'LATTICE'],
+  ['constellation', 'CONSTELLATION'],
+  ['topography', 'TOPOGRAPHY'],
+  ['orbital', 'ORBITAL'],
+  ['currents', 'CURRENTS'],
+];
+
+let activeMood = document.documentElement.dataset.mood || 'observatory';
+let activeField = 'quantumWavefield';
+
+function applyMood(mood, { announce = true } = {}) {
+  activeMood = MOODS.includes(mood) ? mood : 'observatory';
+  moodIndex = MOODS.indexOf(activeMood);
+  document.documentElement.setAttribute('data-mood', activeMood);
+  writePreference('km-mood', activeMood);
+  const label = `MOOD: ${activeMood.toUpperCase()}`;
+  if (announce) scrambleText($('#mood-text'), label);
+  else setText('#mood-text', label);
+  $('#mood-pill')?.setAttribute('title', `Cycle adaptive mood; currently ${activeMood}`);
+}
+
+function applyField([behavior, label], { announce = true } = {}) {
+  activeField = behavior;
+  fieldIndex = FIELDS.findIndex(([id]) => id === behavior);
+  livingField?.setBehavior(behavior);
+  writePreference('km-field', behavior);
+  const text = `FIELD: ${label}`;
+  if (announce) scrambleText($('#field-text'), text);
+  else setText('#field-text', text);
+  $('#field-pill')?.setAttribute('title', `Cycle living field; currently ${label.toLowerCase()}`);
+}
+
+// ---------------------------------------------------------------------------
 // Worker plumbing
 // ---------------------------------------------------------------------------
 let worker = null;
@@ -175,7 +234,7 @@ function elementCellHTML(el, placed = true) {
   const phase = el.stpPhase || 'solid';
   const position = placed ? ` style="grid-column:${el.group};grid-row:${el.period}"` : '';
   return `
-    <button class="element-cell ${esc(el.category)}" data-symbol="${esc(el.symbol)}"${position} aria-label="${esc(el.name)}, atomic number ${el.Z}">
+    <button class="element-cell ${esc(el.category)}" data-symbol="${esc(el.symbol)}"${position} aria-label="${el.Z} ${esc(el.symbol)} ${esc(el.name)} ${fmt(el.mass, 3)} u">
       <span class="cell-header">
         <span class="atomic-num">${el.Z}</span>
         <span class="state-dot ${esc(phase)}"></span>
@@ -190,10 +249,10 @@ function buildPeriodicTable() {
   const grid = $('#periodic-grid');
   if (!grid) return;
   grid.innerHTML = MAIN_TABLE.map(elementCellHTML).join('') + `
-    <button class="element-cell placeholder-cell" data-placeholder="lanthanide" style="grid-column:3;grid-row:6" aria-label="Lanthanide series">
+    <button class="element-cell placeholder-cell" data-placeholder="lanthanide" style="grid-column:3;grid-row:6">
       <span class="symbol">57–71</span><span class="name">La–Lu</span>
     </button>
-    <button class="element-cell placeholder-cell" data-placeholder="actinide" style="grid-column:3;grid-row:7" aria-label="Actinide series">
+    <button class="element-cell placeholder-cell" data-placeholder="actinide" style="grid-column:3;grid-row:7">
       <span class="symbol">89–103</span><span class="name">Ac–Lr</span>
     </button>`;
 
@@ -215,6 +274,7 @@ function buildPeriodicTable() {
 function applyFilter() {
   const q = state.search.trim().toLowerCase();
   const cat = state.category;
+  let visible = 0;
   for (const cell of $$('.element-cell[data-symbol]')) {
     const el = TENSOR_BY_SYMBOL[cell.dataset.symbol];
     if (!el) continue;
@@ -224,11 +284,30 @@ function applyFilter() {
       || el.symbol.toLowerCase().startsWith(q)
       || String(el.Z) === q;
     const matchesCat = cat === 'all' || el.category === cat;
-    cell.classList.toggle('dimmed', !(matchesQuery && matchesCat));
+    const matches = matchesQuery && matchesCat;
+    if (matches) visible += 1;
+    cell.classList.toggle('dimmed', !matches);
     cell.classList.toggle('staged', state.staged.has(el.symbol));
+
+    // Whole-environment statefulness: thermal regime repaints the state dots.
+    const phase = elementPhaseAt(el, state.T);
+    const dot = cell.querySelector('.state-dot');
+    if (dot) {
+      dot.className = `state-dot ${phase}`;
+      dot.title = `${PHASE_LABEL[phase] || phase} at ${Math.round(state.T)} K`;
+    }
   }
   for (const cell of $$('.placeholder-cell')) {
     cell.classList.toggle('dimmed', !!q || cat !== 'all');
+  }
+
+  const empty = $('#search-empty');
+  if (empty) {
+    const show = !!q && visible === 0;
+    empty.classList.toggle('hidden', !show);
+    if (show) {
+      empty.textContent = `NO TENSORS MATCH "${state.search.toUpperCase()}" // [ ESC ] CLEAR QUERY`;
+    }
   }
 }
 
@@ -238,6 +317,7 @@ function applyFilter() {
 function openModal(symbol) {
   const tensor = TENSOR_BY_SYMBOL[symbol];
   if (!tensor) return;
+  lastFocusedBeforeModal = document.activeElement;
   state.selected = symbol;
   const t = derived(symbol);
   const phase = elementPhaseAt(tensor, state.T);
@@ -287,12 +367,17 @@ function openModal(symbol) {
   $('#element-modal').classList.remove('hidden');
   document.body.classList.add('modal-open');
   setModalTab(state.modalTab, true);
+  $('#close-modal-btn')?.focus({ preventScroll: true });
 }
 
 function closeModal() {
   $('#element-modal').classList.add('hidden');
   document.body.classList.remove('modal-open');
   state.selected = null;
+  if (lastFocusedBeforeModal?.isConnected) {
+    lastFocusedBeforeModal.focus({ preventScroll: true });
+  }
+  lastFocusedBeforeModal = null;
 }
 
 function setModalTab(tab, force = false) {
@@ -354,11 +439,15 @@ function renderCrucible() {
   if (!count) {
     list.innerHTML = `
       <div class="crucible-empty-state">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
-          <path d="M10 2v7.5L4.5 19.5A2 2 0 006.3 22h11.4a2 2 0 001.8-2.5L14 9.5V2"/>
-          <path d="M8.5 2h7"/><path d="M7 16h10"/>
-        </svg>
-        <p>Stage elements from the table above, or load a reference composition.</p>
+        <pre class="crucible-ascii" aria-hidden="true">  ┌───────────────┐
+  │   ·   ·   ·   │
+  │      ╲│╱      │
+  │   ─── ◉ ───   │
+  │      ╱│╲      │
+  │   ·   ·   ·   │
+  └───────────────┘</pre>
+        <p class="crucible-empty-prompt">NO ELEMENTS STAGED // SELECT FROM THE PERIODIC SYSTEM</p>
+        <p class="crucible-empty-hint">or load a reference composition above</p>
       </div>`;
     return;
   }
@@ -411,14 +500,27 @@ function pulseStageButton() {
 // ---------------------------------------------------------------------------
 // Conditions
 // ---------------------------------------------------------------------------
-function updateConditionReadout() {
+function updateConditionReadout({ animate = false } = {}) {
   const P = Math.pow(10, state.logP);
+  const thermalRatio = Math.max(0, Math.min(1, (state.T - 1) / 5999));
   const readout = $('#condition-readout');
   if (readout) readout.textContent = `${Math.round(state.T)} K · ${fmtSci(P)} bar`;
   const pressureDisplay = $('#pressure-display');
   if (pressureDisplay) pressureDisplay.textContent = `${fmtSci(P)} bar`;
   const tempDisplay = $('#temp-display');
-  if (tempDisplay) tempDisplay.textContent = `${Math.round(state.T)} K · ${fmt(state.T - 273.15, 1)} °C`;
+  if (tempDisplay) {
+    const primary = tempDisplay.querySelector('span') || tempDisplay;
+    primary.textContent = `${Math.round(state.T)} K · ${fmt(state.T - 273.15, 1)} °C`;
+  }
+  const ascii = $('#thermal-ascii');
+  if (ascii) ascii.textContent = `[${asciiBar(thermalRatio, 14)}]`;
+
+  const slider = $('#temp-slider');
+  if (slider) slider.setAttribute('aria-valuetext', `${Math.round(state.T)} kelvin`);
+
+  // The living substrate responds to the thermal regime.
+  if (livingField) livingField.intensity = 0.85 + thermalRatio * 0.55;
+
   const phaseBadge = $('#thermal-phase-indicator');
   if (phaseBadge) {
     const label = state.T < 200 ? 'CRYOGENIC'
@@ -426,25 +528,62 @@ function updateConditionReadout() {
       : state.T < 1000 ? 'INCANDESCENT'
       : state.T < 3000 ? 'HIGH-TEMPERATURE'
       : 'STELLAR REGIME';
-    phaseBadge.textContent = label;
+    if (label !== lastPhaseLabel) {
+      lastPhaseLabel = label;
+      if (animate && !reducedMotion()) scrambleText(phaseBadge, label, { duration: 160 });
+      else phaseBadge.textContent = label;
+    }
   }
 }
 
 // ---------------------------------------------------------------------------
 // Compute + render
 // ---------------------------------------------------------------------------
+function startSolving() {
+  const btn = $('#synthesize-btn');
+  if (!btn) return;
+  const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+  let frame = 0;
+  const paint = () => {
+    btn.textContent = `[ ${frames[frame++ % frames.length]} SOLVING SIMPLEX ]`;
+  };
+  btn.classList.add('loading');
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  if (solveTimer) clearInterval(solveTimer);
+  if (reducedMotion()) {
+    btn.textContent = '[ ⠿ SOLVING SIMPLEX ]';
+    return;
+  }
+  paint();
+  solveTimer = setInterval(paint, 90);
+}
+
+function stopSolving() {
+  if (solveTimer) {
+    clearInterval(solveTimer);
+    solveTimer = null;
+  }
+  const btn = $('#synthesize-btn');
+  if (!btn) return;
+  btn.textContent = '[ COMPUTE REACTION ]';
+  btn.classList.remove('loading');
+  btn.disabled = false;
+  btn.removeAttribute('aria-busy');
+}
+
 async function compute() {
   if (state.busy) return;
   if (!state.staged.size) {
     showStatus('Stage at least one element before computing.', 'warn');
+    setKmState('error', 1200);
+    triggerFoley('error');
     return;
   }
   state.busy = true;
   setKmState('thinking');
   triggerFoley('click');
-  const btn = $('#synthesize-btn');
-  btn.classList.add('loading');
-  btn.disabled = true;
+  startSolving();
 
   const input = {
     elements: [...state.staged.entries()].map(([symbol, moles]) => ({ symbol, moles })),
@@ -465,8 +604,7 @@ async function compute() {
     triggerFoley('error');
   } finally {
     state.busy = false;
-    btn.classList.remove('loading');
-    btn.disabled = false;
+    stopSolving();
   }
 }
 
@@ -483,7 +621,9 @@ function renderResult(result, input) {
   const card = $('#reaction-result-card');
   card.classList.remove('hidden');
 
-  $('#reaction-equation').textContent = result.equationHTML || result.equation;
+  const equationText = result.equationHTML || result.equation;
+  if (result.inert) $('#reaction-equation').textContent = equationText;
+  else scrambleText($('#reaction-equation'), equationText, { duration: 380 });
   $('#reaction-equation-note').textContent = result.inert
     ? 'No product survives the Gibbs minimisation at this state; reactants remain as elements.'
     : `${result.products.length} product species · ${result.candidates.length} candidate species evaluated`;
@@ -509,10 +649,10 @@ function renderResult(result, input) {
   const bondLabel = primary?.bonding
     ? `${primary.bonding.label}${primary.bonding.ionicCharacter != null ? ` · ${Math.round(primary.bonding.ionicCharacter)}% ionic` : ''}`
     : result.inert ? 'Inert' : '—';
-  setText('#reaction-bond-badge', bondLabel);
-  setText('#reaction-delta-en', primary?.bonding ? fmt(primary.bonding.deltaChi, 2) : '—');
-  setText('#reaction-enthalpy', `${fmt(th.deltaH, 1)} kJ`);
-  setText('#reaction-gibbs', `${fmt(th.deltaG, 1)} kJ`);
+  scrambleText($('#reaction-bond-badge'), bondLabel, { duration: 300 });
+  scrambleText($('#reaction-delta-en'), primary?.bonding ? fmt(primary.bonding.deltaChi, 2) : '—', { duration: 280 });
+  scrambleText($('#reaction-enthalpy'), `${fmt(th.deltaH, 1)} kJ`, { duration: 320 });
+  scrambleText($('#reaction-gibbs'), `${fmt(th.deltaG, 1)} kJ`, { duration: 340 });
   setText('#reaction-geometry', primary?.geometry
     ? (primary.geometry.mode === 'crystal'
       ? titleCase(primary.geometry.lattice || 'crystal')
@@ -608,21 +748,27 @@ function renderResult(result, input) {
       <span class="telemetry-value mono">${esc(v)}</span>
     </div>`).join('');
 
-  // Candidates
+  // Candidates — character-native ΔG profile for the simplex basin.
   const candidates = result.candidates || [];
   const maxAbs = Math.max(1, ...candidates.map((c) => Math.abs(c.deltaG || 0)));
-  $('#reaction-candidates').innerHTML = candidates.length ? candidates.slice(0, 12).map((c) => {
-    const pct = Math.min(100, (Math.abs(c.deltaG || 0) / maxAbs) * 100);
-    const negative = (c.deltaG || 0) < 0;
-    return `
-      <div class="candidate-row">
-        <span class="candidate-formula">${esc(c.formula)}</span>
-        <span class="candidate-kind">${esc(titleCase(c.kind))} · ${esc(PHASE_LABEL[c.phase] || c.phase)}</span>
-        <span class="candidate-bar"><span style="width:${pct}%;background:${negative ? 'var(--accent-coral)' : 'var(--accent-amber)'}"></span></span>
-        <span class="candidate-g mono">${c.deltaG == null ? '—' : `${fmt(c.deltaG, 1)} kJ`}</span>
-        ${c.estimated ? '<span class="kind-chip est">est</span>' : ''}
-      </div>`;
-  }).join('') : '<div class="empty-note">No compound candidates at this composition.</div>';
+  const ranked = candidates.slice(0, 12);
+  const spark = brailleSparkline(ranked.map((c) => c.deltaG || 0));
+  $('#reaction-candidates').innerHTML = ranked.length
+    ? `<div class="candidate-sparkline" title="Relative Gibbs energy of ranked candidates" aria-hidden="true">ΔG PROFILE ${spark}</div>`
+      + ranked.map((c, i) => {
+        const ratio = Math.min(1, Math.abs(c.deltaG || 0) / maxAbs);
+        const negative = (c.deltaG || 0) < 0;
+        return `
+          <div class="candidate-row">
+            <span class="candidate-rank">${String(i + 1).padStart(2, '0')}</span>
+            <span class="candidate-formula">${esc(c.formula)}</span>
+            <span class="candidate-kind">${esc(titleCase(c.kind))} · ${esc(PHASE_LABEL[c.phase] || c.phase)}</span>
+            <span class="candidate-meter ${negative ? 'neg' : 'pos'}" aria-hidden="true">${asciiBar(ratio, 10)}</span>
+            <span class="candidate-g mono">${c.deltaG == null ? '—' : `${fmt(c.deltaG, 1)} kJ`}</span>
+            ${c.estimated ? '<span class="kind-chip est">est</span>' : ''}
+          </div>`;
+      }).join('')
+    : '<div class="empty-note">No compound candidates at this composition.</div>';
 
   $('#reaction-excluded').innerHTML = result.excluded?.length
     ? `<div class="excluded-head">Excluded by kinetic barrier</div>` + result.excluded.map((e) => `
@@ -715,20 +861,31 @@ function bindControls() {
   $('#search-input')?.addEventListener('input', (event) => {
     state.search = event.target.value;
     applyFilter();
+    if (searchPulseTimer) clearTimeout(searchPulseTimer);
+    if (!state.busy) setKmState('thinking', 520);
+    searchPulseTimer = setTimeout(() => {
+      if (!state.busy) setKmState('idle');
+    }, 520);
   });
 
   $('#category-filters')?.addEventListener('click', (event) => {
     const tab = event.target.closest('.cat-tab');
     if (!tab) return;
     state.category = tab.dataset.category;
-    $$('.cat-tab').forEach((t) => t.classList.toggle('active', t === tab));
+    $$('.cat-tab').forEach((t) => {
+      const active = t === tab;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
     applyFilter();
+    triggerFoley('click');
   });
 
   $('#temp-slider')?.addEventListener('input', (event) => {
     state.T = Number(event.target.value);
-    updateConditionReadout();
+    updateConditionReadout({ animate: true });
     applyFilter();
+    if (!state.busy) setKmState('thinking', 420);
   });
 
   $('#pressure-slider')?.addEventListener('input', (event) => {
@@ -777,13 +934,36 @@ function bindControls() {
         applyFilter();
       }
     }
-    if (event.key === '/' && document.activeElement?.tagName !== 'INPUT') {
+    if ((event.key === '/' || (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)))
+      && document.activeElement?.tagName !== 'INPUT') {
       event.preventDefault();
       $('#search-input')?.focus();
+    }
+    if (event.key.toLowerCase() === 'c'
+      && !event.metaKey && !event.ctrlKey && !event.altKey
+      && !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)
+      && $('#element-modal')?.classList.contains('hidden')) {
+      compute();
     }
     if ((event.key === 'Enter' || event.key === ' ') && document.activeElement?.id === 'temp-slider') {
       event.preventDefault();
       compute();
+    }
+
+    // Keep Tab inside the inspection dialog while it is open.
+    if (event.key === 'Tab' && !$('#element-modal')?.classList.contains('hidden')) {
+      const focusable = $$('#element-modal button, #element-modal [href], #element-modal input, #element-modal select, #element-modal [tabindex]:not([tabindex="-1"])')
+        .filter((el) => !el.disabled && el.offsetParent !== null);
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
   });
 
@@ -791,35 +971,23 @@ function bindControls() {
   const searchKey = $('.search-key-badge');
   if (searchKey) searchKey.textContent = 'ESC';
 
-  // KM-OS Mood, Field & Foley Controls
-  const moods = ['observatory', 'nocturne', 'almanac', 'solstice'];
-  let moodIdx = 0;
+  // KM-OS mood, field & foley controls --------------------------------
   $('#mood-pill')?.addEventListener('click', () => {
-    moodIdx = (moodIdx + 1) % moods.length;
-    const mood = moods[moodIdx];
-    document.documentElement.setAttribute('data-mood', mood);
-    scrambleText($('#mood-text'), `MOOD: ${mood.toUpperCase()}`);
+    moodIndex = (moodIndex + 1) % MOODS.length;
+    applyMood(MOODS[moodIndex]);
     triggerFoley('click');
   });
 
-  const fields = [
-    ['quantumWavefield', 'QUANTUM'],
-    ['constellation', 'CONSTELLATION'],
-    ['topography', 'TOPOGRAPHY'],
-    ['orbital', 'ORBITAL'],
-    ['currents', 'CURRENTS'],
-  ];
-  let fieldIdx = 0;
   $('#field-pill')?.addEventListener('click', () => {
-    fieldIdx = (fieldIdx + 1) % fields.length;
-    const [behavior, label] = fields[fieldIdx];
-    livingField?.setBehavior(behavior);
-    scrambleText($('#field-text'), `FIELD: ${label}`);
+    fieldIndex = (fieldIndex + 1) % FIELDS.length;
+    applyField(FIELDS[fieldIndex]);
     triggerFoley('click');
   });
 
   $('#foley-pill')?.addEventListener('click', () => {
     foleyEnabled = !foleyEnabled;
+    $('#foley-pill')?.setAttribute('aria-pressed', String(foleyEnabled));
+    writePreference('km-foley', foleyEnabled ? 'on' : 'off');
     scrambleText($('#foley-text'), `FOLEY: ${foleyEnabled ? 'ON' : 'OFF'}`);
     if (foleyEnabled) playTick('confirm');
   });
@@ -829,11 +997,23 @@ function bindControls() {
 // Boot
 // ---------------------------------------------------------------------------
 function boot() {
+  const storedMood = readPreference('km-mood');
+  applyMood(MOODS.includes(storedMood) ? storedMood : (document.documentElement.dataset.mood || 'observatory'), { announce: false });
+
+  const storedField = readPreference('km-field');
+  const initialField = FIELDS.find(([id]) => id === storedField) || FIELDS[0];
+
   const asciiCanvas = document.getElementById('ascii-canvas');
   if (asciiCanvas) {
-    livingField = new LivingField(asciiCanvas, { behavior: 'quantumWavefield' });
+    livingField = new LivingField(asciiCanvas, { behavior: initialField[0] });
     livingField.start();
   }
+  applyField(initialField, { announce: false });
+
+  foleyEnabled = readPreference('km-foley') === 'on';
+  $('#foley-pill')?.setAttribute('aria-pressed', String(foleyEnabled));
+  setText('#foley-text', `FOLEY: ${foleyEnabled ? 'ON' : 'OFF'}`);
+
   buildPeriodicTable();
   bindCrucibleEvents();
   bindBenchmarks();
@@ -842,6 +1022,7 @@ function boot() {
   renderCrucible();
   applyFilter();
   startWorker();
+  setKmState('idle');
 
   // Hydrate a demonstrative first loading (water) so the instrument is alive.
   state.staged.set('H', 2);

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-mood="observatory">
+<html lang="en" data-mood="observatory" data-km="os">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -18,31 +18,40 @@
 </head>
 <body>
 
+  <a class="skip-link" href="#instrument-main">Skip to main content</a>
+
   <!-- Layer 1: Living Monochrome ASCII Atmosphere -->
   <canvas id="ascii-canvas" aria-hidden="true"></canvas>
+  <div class="field-scrim" aria-hidden="true"></div>
 
   <!-- Layer 2: Floating Pixel Focal Entity (Atomic Probe) -->
-  <div class="hero-sprite" id="hero-probe" data-state="idle" aria-hidden="true">
-    <svg viewBox="0 0 24 14" xmlns="http://www.w3.org/2000/svg" class="km-pixel">
-      <!-- Orbital ring pixels -->
-      <rect x="3" y="6" width="2" height="1" style="fill: var(--accent-deep)"/>
-      <rect x="19" y="6" width="2" height="1" style="fill: var(--accent-deep)"/>
-      <rect x="1" y="7" width="2" height="1" style="fill: var(--accent-highlight)"/>
-      <rect x="21" y="7" width="2" height="1" style="fill: var(--accent-highlight)"/>
-      <!-- Probe / Nucleus core -->
-      <rect x="9" y="3" width="6" height="8" style="fill: var(--accent-deep)"/>
-      <rect x="8" y="4" width="8" height="6" style="fill: var(--accent-primary)"/>
-      <rect x="10" y="5" width="4" height="4" style="fill: var(--accent-highlight)"/>
-      <rect id="probe-beacon" x="11" y="6" width="2" height="2" style="fill: var(--ink-primary)"/>
-      <!-- Electron pixel -->
-      <rect x="17" y="2" width="2" height="2" style="fill: var(--ink-primary)"/>
-    </svg>
+  <div class="probe-cluster" aria-hidden="true">
+    <div class="hero-sprite" id="hero-probe" data-state="idle">
+      <svg viewBox="0 0 24 14" xmlns="http://www.w3.org/2000/svg" class="km-pixel">
+        <!-- Orbital ring pixels -->
+        <rect x="3" y="6" width="2" height="1" style="fill: var(--accent-deep)"/>
+        <rect x="19" y="6" width="2" height="1" style="fill: var(--accent-deep)"/>
+        <rect x="1" y="7" width="2" height="1" style="fill: var(--accent-highlight)"/>
+        <rect x="21" y="7" width="2" height="1" style="fill: var(--accent-highlight)"/>
+        <!-- Probe / Nucleus core -->
+        <rect x="9" y="3" width="6" height="8" style="fill: var(--accent-deep)"/>
+        <rect x="8" y="4" width="8" height="6" style="fill: var(--accent-primary)"/>
+        <rect x="10" y="5" width="4" height="4" style="fill: var(--accent-highlight)"/>
+        <rect id="probe-beacon" x="11" y="6" width="2" height="2" style="fill: var(--ink-primary)"/>
+        <!-- Electron pixel -->
+        <rect x="17" y="2" width="2" height="2" style="fill: var(--ink-primary)"/>
+      </svg>
+    </div>
+    <div class="probe-readout">
+      <span class="probe-dot"></span>
+      <span id="probe-state">IDLE</span>
+    </div>
   </div>
 
   <!-- Layer 3: Tactile Terminal HUD -->
   <div class="hud-layer">
     <!-- Primary top instrument bar -->
-    <header class="app-header">
+    <header class="app-header km-hud">
       <div class="header-inner">
         <div class="brand-group">
           <div class="instrument-glyph">
@@ -56,20 +65,20 @@
             </svg>
           </div>
           <div class="brand-text">
-            <div class="brand-title">PERIODIC SYSTEM // CHEMIVERSE</div>
-            <div class="brand-meta">KM-OS · 118 ELEMENTS · GIBBS &amp; VSEPR INSTRUMENT</div>
+            <h1 class="brand-title">PERIODIC SYSTEM // <span>CHEMIVERSE</span></h1>
+            <div class="brand-meta">KM-OS // 118 TENSORS // GIBBS · VSEPR · RATIONAL STOICHIOMETRY</div>
           </div>
         </div>
 
         <div class="header-nav">
-          <button type="button" class="hud-pill" id="mood-pill" title="Cycle KM-OS adaptive mood">
+          <button type="button" class="hud-pill" id="mood-pill" title="Cycle KM-OS adaptive mood (observatory → nocturne → almanac → solstice)">
             <span class="icon-warm stepped-pulse">●</span>
             <span id="mood-text">MOOD: OBSERVATORY</span>
           </button>
-          <button type="button" class="hud-pill" id="field-pill" title="Cycle living ASCII field behavior">
+          <button type="button" class="hud-pill" id="field-pill" title="Cycle the living ASCII field behavior">
             <span id="field-text">FIELD: QUANTUM</span>
           </button>
-          <button type="button" class="hud-pill" id="foley-pill" title="Toggle WebAudio tactile foley">
+          <button type="button" class="hud-pill" id="foley-pill" aria-pressed="false" title="Toggle WebAudio tactile foley">
             <span id="foley-text">FOLEY: OFF</span>
           </button>
           <a href="#reaction-lab-section" class="btn-retro btn-retro-primary">
@@ -80,25 +89,26 @@
       </div>
     </header>
 
+    <main id="instrument-main" tabindex="-1">
     <!-- Instrument controls deck -->
-    <section class="controls-deck">
+    <section class="controls-deck" aria-label="Instrument controls">
       <div class="controls-deck-inner">
         <!-- Search field -->
-        <div class="search-cell">
+        <div class="search-cell km-hud">
           <span class="search-prompt">&gt;_</span>
-          <input type="text" id="search-input" placeholder="QUERY ELEMENT, SYMBOL, OR Z…" autocomplete="off" spellcheck="false">
-          <span class="search-key-badge">ESC</span>
+          <input type="text" id="search-input" placeholder="QUERY ELEMENT, SYMBOL, OR Z…" autocomplete="off" spellcheck="false" aria-label="Search the periodic system">
+          <span class="search-key-badge" title="Press Escape to clear the query">ESC</span>
         </div>
 
         <!-- Thermal state instrument slider -->
-        <div class="thermal-gauge">
+        <div class="thermal-gauge km-hud">
           <div class="gauge-label-col">
             <span class="gauge-label">THERMAL REGIME</span>
             <span class="thermal-phase-badge" id="thermal-phase-indicator">STANDARD AMBIENT</span>
           </div>
           <div class="slider-track-wrap">
             <input type="range" id="temp-slider" min="1" max="6000" value="298" step="1" aria-label="Temperature in kelvin">
-            <div class="gauge-ticks">
+            <div class="gauge-ticks" aria-hidden="true">
               <span>1 K</span>
               <span>298 K</span>
               <span>1000 K</span>
@@ -106,28 +116,33 @@
               <span>6000 K</span>
             </div>
           </div>
-          <div class="temp-readout" id="temp-display">298 K · 24.9 °C</div>
+          <div class="temp-readout" id="temp-display">
+            <span>298 K · 24.9 °C</span>
+            <span class="thermal-ascii" id="thermal-ascii" aria-hidden="true">[░░░░░░░░░░░░░░]</span>
+          </div>
         </div>
       </div>
 
       <!-- Category selector tabs -->
-      <div class="category-strip" id="category-filters" role="tablist" aria-label="Element categories">
-        <button class="cat-tab active" data-category="all">All Elements</button>
-        <button class="cat-tab" data-category="alkali-metal"><span class="pip pip-alkali"></span>Alkali Metals</button>
-        <button class="cat-tab" data-category="alkaline-earth"><span class="pip pip-alkaline"></span>Alkaline Earth</button>
-        <button class="cat-tab" data-category="transition-metal"><span class="pip pip-transition"></span>Transition Metals</button>
-        <button class="cat-tab" data-category="post-transition-metal"><span class="pip pip-post"></span>Post-Transition</button>
-        <button class="cat-tab" data-category="metalloid"><span class="pip pip-metalloid"></span>Metalloids</button>
-        <button class="cat-tab" data-category="reactive-nonmetal"><span class="pip pip-nonmetal"></span>Reactive Nonmetals</button>
-        <button class="cat-tab" data-category="halogen"><span class="pip pip-halogen"></span>Halogens</button>
-        <button class="cat-tab" data-category="noble-gas"><span class="pip pip-noble"></span>Noble Gases</button>
-        <button class="cat-tab" data-category="lanthanide"><span class="pip pip-lanthanide"></span>Lanthanides</button>
-        <button class="cat-tab" data-category="actinide"><span class="pip pip-actinide"></span>Actinides</button>
+      <div class="category-strip km-hud" id="category-filters" role="tablist" aria-label="Element categories">
+        <button class="cat-tab active" data-category="all" role="tab" aria-selected="true">All Elements</button>
+        <button class="cat-tab" data-category="alkali-metal" role="tab" aria-selected="false"><span class="pip pip-alkali"></span>Alkali Metals</button>
+        <button class="cat-tab" data-category="alkaline-earth" role="tab" aria-selected="false"><span class="pip pip-alkaline"></span>Alkaline Earth</button>
+        <button class="cat-tab" data-category="transition-metal" role="tab" aria-selected="false"><span class="pip pip-transition"></span>Transition Metals</button>
+        <button class="cat-tab" data-category="post-transition-metal" role="tab" aria-selected="false"><span class="pip pip-post"></span>Post-Transition</button>
+        <button class="cat-tab" data-category="metalloid" role="tab" aria-selected="false"><span class="pip pip-metalloid"></span>Metalloids</button>
+        <button class="cat-tab" data-category="reactive-nonmetal" role="tab" aria-selected="false"><span class="pip pip-nonmetal"></span>Reactive Nonmetals</button>
+        <button class="cat-tab" data-category="halogen" role="tab" aria-selected="false"><span class="pip pip-halogen"></span>Halogens</button>
+        <button class="cat-tab" data-category="noble-gas" role="tab" aria-selected="false"><span class="pip pip-noble"></span>Noble Gases</button>
+        <button class="cat-tab" data-category="lanthanide" role="tab" aria-selected="false"><span class="pip pip-lanthanide"></span>Lanthanides</button>
+        <button class="cat-tab" data-category="actinide" role="tab" aria-selected="false"><span class="pip pip-actinide"></span>Actinides</button>
       </div>
+      <div class="search-empty hidden" id="search-empty" role="status" aria-live="polite"></div>
     </section>
 
     <!-- Authoritative periodic table grid -->
-    <main class="table-stage">
+    <section class="table-stage km-hud km-corners" id="periodic-system" aria-labelledby="periodic-system-title">
+      <h2 class="sr-only" id="periodic-system-title">Periodic system of 118 elements</h2>
       <div class="group-axis" aria-hidden="true">
         <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
         <span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span>
@@ -151,11 +166,11 @@
           <div class="actinides-grid" id="actinides-grid"></div>
         </div>
       </div>
-    </main>
+    </section>
 
     <!-- High-precision element inspection modal -->
-    <div class="modal-backdrop hidden" id="element-modal" role="dialog" aria-modal="true" aria-labelledby="modal-name">
-      <div class="modal-instrument-window">
+    <div class="modal-backdrop hidden" id="element-modal" role="dialog" aria-modal="true" aria-labelledby="modal-name" aria-describedby="modal-summary">
+      <div class="modal-instrument-window km-hud km-corners warm">
         <div class="modal-top-bar">
           <div class="spec-identity">
             <div class="monolith-symbol" id="modal-symbol">H</div>
@@ -171,7 +186,7 @@
               </div>
             </div>
           </div>
-          <button class="btn-close" id="close-modal-btn" aria-label="Close inspection window">[ × ]</button>
+          <button class="btn-close" id="close-modal-btn" aria-label="[ × ] Close inspection window">[ × ]</button>
         </div>
 
         <div class="modal-body-split">
@@ -216,14 +231,14 @@
 
     <!-- Universal reaction chamber -->
     <section class="reaction-chamber-section" id="reaction-lab-section">
-      <div class="section-header">
-        <div class="indicator-badge">SYS // FIRST-PRINCIPLES SYNTHESIS</div>
+      <div class="section-header km-hud km-corners">
+        <div class="indicator-badge">SYS 01 // FIRST-PRINCIPLES SYNTHESIS</div>
         <h2>Universal Reaction Chamber</h2>
         <p class="header-desc">Stage any combination of elements with real molar amounts. The engine enumerates species from oxidation-state combinatorics, minimises Gibbs energy under exact element conservation, balances the equation with rational arithmetic, and solves the product geometry.</p>
       </div>
 
       <!-- Curated benchmarks -->
-      <div class="benchmark-strip" id="benchmark-strip">
+      <div class="benchmark-strip km-hud" id="benchmark-strip">
         <span class="benchmark-label">REFERENCE LOADINGS //</span>
         <button class="bench-pill" data-mix="H:2,O:1" data-temp="298">Water</button>
         <button class="bench-pill" data-mix="Na:2,Cl:1" data-temp="298">Halite</button>
@@ -245,7 +260,7 @@
       </div>
 
       <!-- Staging crucible -->
-      <div class="crucible-chamber">
+      <div class="crucible-chamber km-hud km-corners">
         <div class="chamber-head">
           <div class="chamber-id">
             <span class="status-dot">●</span>
@@ -283,15 +298,15 @@
       </div>
 
       <!-- Result dashboard -->
-      <div class="result-dashboard hidden" id="reaction-result-card">
-        <div class="result-data-pane">
+      <div class="result-dashboard hidden" id="reaction-result-card" role="region" aria-label="Reaction result" aria-live="polite">
+        <div class="result-data-pane km-hud km-corners warm">
           <div class="equation-panel">
             <div class="panel-meta">BALANCED STOICHIOMETRY · EXACT RATIONAL ARITHMETIC</div>
             <div class="equation-string" id="reaction-equation">—</div>
             <div class="equation-sub" id="reaction-equation-note"></div>
           </div>
 
-          <div class="status-banner hidden" id="reaction-status"></div>
+          <div class="status-banner hidden" id="reaction-status" role="status" aria-live="polite"></div>
 
           <div class="metrics-row">
             <div class="metric-block">
@@ -322,7 +337,7 @@
 
           <div class="narrative-panel">
             <div class="panel-meta">PRODUCT CLASSIFICATION</div>
-            <h4 id="reaction-title-heading">—</h4>
+            <h3 id="reaction-title-heading">—</h3>
             <p id="reaction-description">—</p>
           </div>
 
@@ -354,7 +369,7 @@
           </div>
         </div>
 
-        <div class="result-viewport-pane">
+        <div class="result-viewport-pane km-hud km-corners">
           <div class="viewport-toolbar">
             <span class="viewport-caption" id="reaction-viewport-caption">3D PRODUCT TOPOLOGY</span>
             <div class="viewport-actions">
@@ -382,47 +397,54 @@
     <!-- Methods / provenance -->
     <section class="methods-section" id="engine-methods">
       <div class="methods-inner">
-        <div class="section-header">
-          <div class="indicator-badge">SYS // ENGINE ARCHITECTURE</div>
+        <div class="section-header km-hud km-corners">
+          <div class="indicator-badge">SYS 02 // ENGINE ARCHITECTURE</div>
           <h2>How the instrument computes</h2>
           <p class="header-desc">No reaction lookup table. Products are generated from element property tensors, selected by constrained Gibbs minimisation, balanced exactly, and rendered from the resulting topology.</p>
         </div>
         <div class="methods-grid">
-          <article class="method-card">
+          <article class="method-card km-hud">
             <span class="method-index">01 // A</span>
             <h3>Element tensors</h3>
             <p>118 elements with electron configuration, Slater effective nuclear charge, Allen and Pauling electronegativity, ionization energies, electron affinities, radii, oxidation states, and phase data.</p>
           </article>
-          <article class="method-card">
+          <article class="method-card km-hud">
             <span class="method-index">02 // E</span>
             <h3>Quantum exceptions</h3>
             <p>Relativistic contraction, inert-pair stabilisation, ionic potential, polarising power, and optical absorption edges are derived from the electronic structure rather than stored as rules.</p>
           </article>
-          <article class="method-card">
+          <article class="method-card km-hud">
             <span class="method-index">03 // C</span>
             <h3>Bonding continuum</h3>
             <p>Van Arkel–Ketelaar ionic/covalent/metallic fractions, Hume-Rothery alloy rules, and kinetic barriers for noble-gas compounds.</p>
           </article>
-          <article class="method-card">
+          <article class="method-card km-hud">
             <span class="method-index">04 // B</span>
             <h3>Gibbs minimisation</h3>
             <p>A dense simplex solves the constrained linear program; continued-fraction rationalisation produces the smallest integer coefficients for the balanced equation.</p>
           </article>
-          <article class="method-card">
+          <article class="method-card km-hud">
             <span class="method-index">05 // D</span>
             <h3>Geometry</h3>
             <p>Thomson-point VSEPR domains on a sphere, lone-pair compression, and crystal-lattice generators for FCC, BCC, HCP, diamond, rock-salt, CsCl, fluorite, and zinc-blende.</p>
           </article>
-          <article class="method-card">
+          <article class="method-card km-hud">
             <span class="method-index">06 // Δ</span>
             <h3>Honest provenance</h3>
             <p>Published formation data is used where available; every fallback is marked <span class="mono">estimated</span>. Kinetic exclusions are reported, not hidden.</p>
           </article>
         </div>
-        <div class="methods-footer mono" id="engine-status">Engine idle · 118 element tensors loaded</div>
+        <div class="methods-footer mono km-hud" id="engine-status">Engine idle · 118 element tensors loaded</div>
       </div>
     </section>
+    </main>
   </div>
+
+  <noscript>
+    <div class="methods-footer mono" style="max-width:1460px;margin:0 auto 24px;padding:12px 24px;">
+      JavaScript is required to run the first-principles reactor and render the periodic tensors.
+    </div>
+  </noscript>
 
   <script type="module" src="js/app.js"></script>
 </body>
