@@ -18,6 +18,7 @@ import { ELEMENTS_TENSOR, TENSOR_BY_SYMBOL } from '../../../data/elements_tensor
 import { formationData } from '../../../data/thermo.js';
 import { ionizationEnergy, ionicRadius, isMetal } from '../physics/electronicConfig.js';
 import { POLYATOMIC_RADII } from '../species.js';
+import { miedemaMixingEnthalpy } from '../bonding/humeRothery.js';
 
 export const R = 8.314462618; // J/(mol·K)
 export const FARADAY = 96485.33212; // C/mol
@@ -100,9 +101,9 @@ function standardEntropy(t) {
 }
 
 // The tabulated standard entropy is per mole of the conventional standard-state
-// unit (H₂, N₂, O₂, P₄, S, C, metal). Converting to per-mole-of-atoms makes the
-// formation-entropy bookkeeping exact for every element.
-const REFERENCE_ATOMS = { 1: 2, 7: 2, 8: 2, 9: 2, 17: 2, 35: 2, 53: 2, 15: 4 };
+// unit (H₂, N₂, O₂, S, C, metal). Converting to per-mole-of-atoms makes the
+// formation-entropy bookkeeping exact for every element (P = 41.4 J/(mol·K) is already per P atom).
+const REFERENCE_ATOMS = { 1: 2, 7: 2, 8: 2, 9: 2, 17: 2, 35: 2, 53: 2 };
 
 export function referenceAtomCount(z) {
   return REFERENCE_ATOMS[z] || 1;
@@ -243,26 +244,43 @@ function anionRadius(sp) {
   return ionicRadius(t, ion.q);
 }
 
-/** Estimate ΔH_f, ΔS_f, ΔG_f (kJ/mol, J/mol·K) for a species at T. */
+/**
+ * Compute Δν_gas = ν_gas(product) − Σ ν_gas(elemental reference states)
+ * for a species formation reaction at pressure P (bar).
+ */
+function gasMoleDelta(sp) {
+  let nu = sp.phase === 'gas' ? 1 : 0;
+  for (const [zStr, count] of Object.entries(sp.atomCounts || {})) {
+    const z = Number(zStr);
+    const t = ELEMENTS_TENSOR[z - 1];
+    if (t?.stpPhase === 'gas') {
+      nu -= count / referenceAtomCount(z);
+    }
+  }
+  return nu;
+}
+
+function applyGasPressure(thermo, sp, T, P) {
+  if (!Number.isFinite(P) || P === 1 || sp.kind === 'element') return thermo;
+  const nuGas = gasMoleDelta(sp);
+  if (nuGas === 0) return thermo;
+  const lnP = Math.log(Math.max(Number.MIN_VALUE, P));
+  // G(T, P) = G°(T) + Δν_gas · R·T·ln(P) (in kJ/mol); S(T, P) = S°(T) - Δν_gas · R·ln(P) (in J/mol·K)
+  const dGShift = nuGas * (R / 1000) * T * lnP;
+  const dSShift = -nuGas * R * lnP;
+  return {
+    ...thermo,
+    deltaS: thermo.deltaS + dSShift,
+    deltaG: thermo.deltaG + dGShift,
+    pressureApplied: true,
+    nuGas,
+  };
+}
+
+/** Estimate ΔH_f, ΔS_f, ΔG_f (kJ/mol, J/mol·K) for a species at T and P (bar). */
 export function estimateSpeciesThermo(sp, T = 298.15, P = 1) {
   let dH = 0, dS = 0, lattice = 0, bondSum = 0;
   let estimated = false;
-
-  // Reference formation data takes precedence when available.
-  const fd = formationData(sp.formula, sp.phase);
-  if (fd) {
-    let sElements = 0;
-    for (const [z, n] of Object.entries(sp.atomCounts)) {
-      sElements += n * standardEntropyPerAtom(ELEMENTS_TENSOR[Number(z) - 1]);
-    }
-    dS = fd.s - sElements;
-    dH = fd.h;
-    return {
-      deltaH: dH, deltaS: dS, deltaG: dH - T * dS / 1000,
-      lattice: 0, bondEnergy: 0, estimated: false,
-      source: 'standard formation data',
-    };
-  }
 
   if (sp.kind === 'element') {
     const z = Number(Object.keys(sp.atomCounts)[0]);
@@ -281,8 +299,28 @@ export function estimateSpeciesThermo(sp, T = 298.15, P = 1) {
     };
   }
 
+  // Reference formation data takes precedence when available.
+  const fd = formationData(sp.formula, sp.phase);
+  if (fd) {
+    let sElements = 0;
+    for (const [z, n] of Object.entries(sp.atomCounts)) {
+      sElements += n * standardEntropyPerAtom(ELEMENTS_TENSOR[Number(z) - 1]);
+    }
+    dS = fd.s - sElements;
+    dH = fd.h;
+    return applyGasPressure({
+      deltaH: dH, deltaS: dS, deltaG: dH - T * dS / 1000,
+      lattice: 0, bondEnergy: 0, estimated: false,
+      source: 'standard formation data',
+    }, sp, T, P);
+  }
+
   if (sp.kind === 'alloy') {
     return estimateAlloyThermo(sp, T);
+  }
+
+  if (sp.kind === 'ternary-oxide') {
+    return applyGasPressure(estimateTernaryOxideThermo(sp, T), sp, T, P);
   }
 
   if (sp.kind === 'network') {
@@ -293,26 +331,46 @@ export function estimateSpeciesThermo(sp, T = 298.15, P = 1) {
     // Cohesive-energy model for tetrahedral/polar network solids.
     dH = -0.12 * atomSum;
     dS = compoundEntropy(sp, 'solid') - elementEntropySum(sp);
-    return {
+    return applyGasPressure({
       deltaH: dH, deltaS: dS, deltaG: dH - T * dS / 1000,
       lattice: 0, bondEnergy: 0.12 * atomSum, estimated: true,
-    };
+    }, sp, T, P);
   }
 
   if (sp.kind === 'ionic' || sp.kind === 'ionic-polyatomic') {
     const cat = sp.ions.find(i => i.q > 0);
     const an = sp.ions.find(i => i.q < 0);
-    if (!cat || !an) return fallbackCovalent(sp, T);
+    if (!cat || !an) return applyGasPressure(fallbackCovalent(sp, T), sp, T, P);
     const ct = ELEMENTS_TENSOR[cat.Z - 1];
-    dH += cat.n * atomization(ct);
-    for (let m = 1; m <= cat.q; m++) dH += cat.n * ionizationEnergy(ct, m);
+    if (cat.poly) {
+      const catPoly = sp.polyatomicCation || { atomCounts: cat.atomCounts || { [cat.Z]: 1 } };
+      const catTMap = {};
+      for (const [z, n] of Object.entries(catPoly.atomCounts)) {
+        const nz = Number(z);
+        catTMap[nz] = ELEMENTS_TENSOR[nz - 1];
+        dH += cat.n * n * atomization(ELEMENTS_TENSOR[nz - 1]);
+      }
+      const cb = inferBonds(catPoly.atomCounts, catTMap);
+      for (const bd of cb.bonds) {
+        const e = bondEnergy(cb.atoms[bd.a], cb.atoms[bd.b], bd.order);
+        dH -= cat.n * e;
+        bondSum += cat.n * e;
+      }
+      dH += cat.n * 0.62 * ionizationEnergy(ct, 1);
+    } else {
+      dH += cat.n * atomization(ct);
+      for (let m = 1; m <= cat.q; m++) dH += cat.n * ionizationEnergy(ct, m);
+    }
 
     if (an.poly) {
-      const poly = sp.polyatomic;
+      const poly = sp.polyatomic || { atomCounts: an.atomCounts };
+      const anTMap = {};
       for (const [z, n] of Object.entries(poly.atomCounts)) {
-        dH += an.n * n * atomization(ELEMENTS_TENSOR[Number(z) - 1]);
+        const nz = Number(z);
+        anTMap[nz] = ELEMENTS_TENSOR[nz - 1];
+        dH += an.n * n * atomization(ELEMENTS_TENSOR[nz - 1]);
       }
-      const pb = inferBonds(poly.atomCounts, TENSOR_BY_SYMBOL);
+      const pb = inferBonds(poly.atomCounts, anTMap);
       for (const bd of pb.bonds) {
         const e = bondEnergy(pb.atoms[bd.a], pb.atoms[bd.b], bd.order);
         dH -= an.n * e;
@@ -332,19 +390,21 @@ export function estimateSpeciesThermo(sp, T = 298.15, P = 1) {
     }
 
     const catT = ELEMENTS_TENSOR[cat.Z - 1];
-    const rPlus = ionicRadius(catT, cat.q);
+    const rPlus = cat.poly
+      ? (POLYATOMIC_RADII[cat.poly] || 1.48)
+      : ionicRadius(catT, cat.q);
     const rMinus = anionRadius(sp);
     const nu = cat.n + an.n;
-    lattice = kapustinskii(nu, cat.q, Math.abs(an.q), rPlus, rMinus, !!an.poly);
+    lattice = kapustinskii(nu, cat.q, Math.abs(an.q), rPlus, rMinus, !!(an.poly || cat.poly));
     dH -= lattice;
     dS = compoundEntropy(sp, 'solid') - elementEntropySum(sp);
     estimated = true;
   } else {
-    return fallbackCovalent(sp, T);
+    return applyGasPressure(fallbackCovalent(sp, T), sp, T, P);
   }
 
   const dG = dH - T * dS / 1000;
-  return { deltaH: dH, deltaS: dS, deltaG: dG, lattice, bondEnergy: bondSum, estimated };
+  return applyGasPressure({ deltaH: dH, deltaS: dS, deltaG: dG, lattice, bondEnergy: bondSum, estimated }, sp, T, P);
 }
 
 function fallbackCovalent(sp, T) {
@@ -389,30 +449,29 @@ function compoundEntropy(sp, phase) {
   return 45 + 22 * (nAtoms - 1) + 6 * Math.log(m);
 }
 
-/** Regular-solution + elastic-strain model for a metallic alloy. */
+/** Miedema-style formation enthalpy + ideal configurational entropy for an alloy. */
 export function estimateAlloyThermo(sp, T = 298.15) {
   const entries = Object.entries(sp.atomCounts).map(([z, n]) => ({
-    t: ELEMENTS_TENSOR[Number(z) - 1], x: n,
+    t: ELEMENTS_TENSOR[Number(z) - 1], n, x: n,
   }));
-  const total = entries.reduce((a, e) => a + e.x, 0);
-  entries.forEach(e => { e.x /= total; });
-  let dH = 0;
+  const total = entries.reduce((a, e) => a + e.n, 0);
+  entries.forEach(e => { e.x = e.n / total; });
+  let dHPerAtom = 0;
   let sizeMismatch = 0;
   for (let i = 0; i < entries.length; i++) {
     for (let j = i + 1; j < entries.length; j++) {
       const A = entries[i].t, B = entries[j].t;
-      const dChi = Math.abs((A.chiAllen || 0) - (B.chiAllen || 0));
       const rA = A.radii?.metallic || 1.3, rB = B.radii?.metallic || 1.3;
       const dr = Math.abs(rA - rB) / ((rA + rB) / 2);
       sizeMismatch = Math.max(sizeMismatch, dr);
-      // Metallic cohesion offsets the positive regular-solution term; this is
-      // the Miedema-style negative contribution for near-zero Δχ pairs.
-      const omega = Math.max(0, 96.485 * dChi * dChi + 120 * dr * dr - 20);
-      dH += entries[i].x * entries[j].x * omega * 4;
+      // Pairwise Miedema contribution scaled to actual composition.
+      dHPerAtom += 4 * entries[i].x * entries[j].x * miedemaMixingEnthalpy(A, B, 0.5);
     }
   }
-  let dS = 0;
-  for (const e of entries) if (e.x > 0) dS -= R * e.x * Math.log(e.x);
+  const dH = dHPerAtom * total;
+  let dSPerAtom = 0;
+  for (const e of entries) if (e.x > 0) dSPerAtom -= R * e.x * Math.log(e.x);
+  const dS = dSPerAtom * total;
   return {
     deltaH: dH,
     deltaS: dS,
@@ -420,7 +479,72 @@ export function estimateAlloyThermo(sp, T = 298.15) {
     lattice: 0,
     bondEnergy: 0,
     estimated: true,
+    source: 'Miedema-style estimate',
     sizeMismatch,
+  };
+}
+
+function estimateBinaryOxideEnthalpy(catT, q) {
+  // Construct canonical binary oxide formula A_x O_y from cation oxidation state q.
+  const g = (q % 2 === 0) ? 2 : 1;
+  const x = 2 / g;
+  const y = q / g;
+  const formula = `${catT.symbol}${x === 1 ? '' : x}O${y === 1 ? '' : y}`;
+  const fd = formationData(formula, 'solid');
+  if (fd) return fd.h / x; // per mole of cation A
+  // Apples-to-apples fallback: evaluate the constituent binary oxide via the
+  // same Born–Haber / covalent estimator the minimizer competes against.
+  const oT = ELEMENTS_TENSOR[7];
+  const dEN = Math.abs((oT.chiPauling ?? 3.44) - (catT.chiPauling ?? catT.chiAllen ?? 1.4));
+  const binSp = {
+    id: `ref:${formula}`,
+    formula,
+    name: `${catT.name} oxide`,
+    atomCounts: { [catT.Z]: x, 8: y },
+    charge: 0,
+    kind: dEN > 1.5 ? 'ionic' : 'covalent',
+    phase: 'solid',
+    ions: dEN > 1.5 ? [{ Z: catT.Z, q, n: x }, { Z: 8, q: -2, n: y }] : [],
+    tensors: [catT, oT],
+    molarMass: x * (catT.mass || 40) + y * 16,
+  };
+  const th = estimateSpeciesThermo(binSp, 298.15, 1);
+  if (Number.isFinite(th.deltaH)) return th.deltaH / x;
+  return -145 * q * (0.55 + 0.35 * Math.max(0.4, dEN));
+}
+
+/**
+ * Ternary oxide thermodynamics via binary-oxide decomposition plus Lux–Flood
+ * acid–base stabilization enthalpy driven by Δχ and oxidation-state contrast.
+ */
+export function estimateTernaryOxideThermo(sp, T = 298.15) {
+  const sites = sp.oxideSites || [];
+  let dH = 0;
+  for (const s of sites) {
+    const t = ELEMENTS_TENSOR[s.Z - 1];
+    dH += s.n * estimateBinaryOxideEnthalpy(t, s.q);
+  }
+  if (sites.length >= 2) {
+    const sorted = [...sites].sort((a, b) => a.q - b.q);
+    const tA = ELEMENTS_TENSOR[sorted[0].Z - 1];
+    const tB = ELEMENTS_TENSOR[sorted[sorted.length - 1].Z - 1];
+    const chiA = tA.chiPauling ?? tA.chiAllen ?? 1.0;
+    const chiB = tB.chiPauling ?? tB.chiAllen ?? 1.8;
+    const dChi = Math.max(0.05, Math.abs(chiB - chiA));
+    const dQ = Math.abs(sorted[sorted.length - 1].q - sorted[0].q);
+    // Stabilization relative to constituent binary oxides (kJ/mol formula unit).
+    const stab = -Math.min(220, 45 * dChi * (1 + 0.3 * dQ) + 35 * (sites.length - 1));
+    dH += stab;
+  }
+  const dS = compoundEntropy(sp, 'solid') - elementEntropySum(sp);
+  return {
+    deltaH: dH,
+    deltaS: dS,
+    deltaG: dH - T * dS / 1000,
+    lattice: 0,
+    bondEnergy: 0,
+    estimated: true,
+    source: 'ternary oxide acid–base estimate',
   };
 }
 

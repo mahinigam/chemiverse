@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="en" data-mood="observatory" data-km="os">
+<html lang="en" data-mood="riso-day" data-km="os">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Periodic System & Universal Chemical Instrument — Kinetic Monochrome OS</title>
+  <title>Chemiverse — Periodic System & Universal Reaction Instrument</title>
   <meta name="description" content="A first-principles chemistry engine: 118 elements, constrained Gibbs minimisation, exact stoichiometry, VSEPR molecules, and crystal lattices.">
-  <meta name="theme-color" content="#121417">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%23121417'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%23E2A459'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%23E6ECF5'/%3E%3Crect x='3' y='3' width='2' height='2' fill='%23F2C384'/%3E%3Crect x='11' y='11' width='2' height='2' fill='%23F2C384'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#E9C9A9">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23E9C9A9'/%3E%3Ccircle cx='8' cy='9' r='5' fill='%2328194E'/%3E%3Ccircle cx='8' cy='7.5' r='5' fill='%23DF7D53' stroke='%2328194E' stroke-width='1.2'/%3E%3Ccircle cx='6.5' cy='6.5' r='1.3' fill='%23F6E2CC'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="design-os/tokens.css">
   <link rel="stylesheet" href="css/style.css">
   <!-- Three.js and OrbitControls (global build for the visualiser) -->
@@ -20,26 +20,26 @@
 
   <a class="skip-link" href="#instrument-main">Skip to main content</a>
 
-  <!-- Layer 1: Living Monochrome ASCII Atmosphere -->
+  <!-- Layer 1: Living Risograph Orbital Disc Substrate -->
   <canvas id="ascii-canvas" aria-hidden="true"></canvas>
   <div class="field-scrim" aria-hidden="true"></div>
+  <div class="paper-grain" aria-hidden="true"></div>
 
-  <!-- Layer 2: Floating Pixel Focal Entity (Atomic Probe) -->
+  <!-- Layer 2: Floating Risograph Orbital Coin Emblem -->
   <div class="probe-cluster" aria-hidden="true">
     <div class="hero-sprite" id="hero-probe" data-state="idle">
-      <svg viewBox="0 0 24 14" xmlns="http://www.w3.org/2000/svg" class="km-pixel">
-        <!-- Orbital ring pixels -->
-        <rect x="3" y="6" width="2" height="1" style="fill: var(--accent-deep)"/>
-        <rect x="19" y="6" width="2" height="1" style="fill: var(--accent-deep)"/>
-        <rect x="1" y="7" width="2" height="1" style="fill: var(--accent-highlight)"/>
-        <rect x="21" y="7" width="2" height="1" style="fill: var(--accent-highlight)"/>
-        <!-- Probe / Nucleus core -->
-        <rect x="9" y="3" width="6" height="8" style="fill: var(--accent-deep)"/>
-        <rect x="8" y="4" width="8" height="6" style="fill: var(--accent-primary)"/>
-        <rect x="10" y="5" width="4" height="4" style="fill: var(--accent-highlight)"/>
-        <rect id="probe-beacon" x="11" y="6" width="2" height="2" style="fill: var(--ink-primary)"/>
-        <!-- Electron pixel -->
-        <rect x="17" y="2" width="2" height="2" style="fill: var(--ink-primary)"/>
+      <svg viewBox="0 0 40 28" xmlns="http://www.w3.org/2000/svg">
+        <!-- Orbital ring -->
+        <ellipse cx="20" cy="14" rx="17" ry="6.5" fill="none" stroke="var(--ink-primary)" stroke-width="1.2" stroke-dasharray="2.5 2.5" opacity="0.6"/>
+        <!-- Hard indigo coin bevel underside -->
+        <ellipse cx="20" cy="17.5" rx="9" ry="5.5" fill="var(--ink-primary)"/>
+        <rect x="11" y="12.5" width="18" height="5" fill="var(--ink-primary)"/>
+        <!-- Terracotta coin top face -->
+        <ellipse cx="20" cy="12.5" rx="9" ry="5.5" fill="var(--accent-primary)" stroke="var(--ink-primary)" stroke-width="1.3"/>
+        <!-- Cream print highlight -->
+        <ellipse id="probe-beacon" cx="17.5" cy="11.2" rx="2.6" ry="1.4" fill="var(--surface-elevated)"/>
+        <!-- Orbiting electron dot -->
+        <circle cx="34" cy="10" r="2.2" fill="var(--accent-mauve)" stroke="var(--ink-primary)" stroke-width="1.1"/>
       </svg>
     </div>
     <div class="probe-readout">
@@ -55,36 +55,35 @@
       <div class="header-inner">
         <div class="brand-group">
           <div class="instrument-glyph">
-            <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" class="km-pixel">
-              <rect x="6" y="6" width="4" height="4" style="fill: var(--accent-primary)"/>
-              <rect x="7" y="7" width="2" height="2" style="fill: var(--ink-primary)"/>
-              <rect x="2" y="2" width="2" height="2" style="fill: var(--accent-highlight)"/>
-              <rect x="12" y="12" width="2" height="2" style="fill: var(--accent-highlight)"/>
-              <rect x="12" y="2" width="2" height="2" style="fill: var(--accent-deep)"/>
-              <rect x="2" y="12" width="2" height="2" style="fill: var(--accent-deep)"/>
+            <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+              <ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(-32 16 16)" fill="none" stroke="var(--ink-primary)" stroke-width="1.6"/>
+              <ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(32 16 16)" fill="none" stroke="var(--ink-primary)" stroke-width="1.6"/>
+              <ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(90 16 16)" fill="none" stroke="var(--ink-primary)" stroke-width="1.3" stroke-dasharray="2.5 2"/>
+              <circle cx="16" cy="16" r="4.2" fill="var(--accent-primary)" stroke="var(--ink-primary)" stroke-width="1.5"/>
+              <circle cx="14.8" cy="14.8" r="1.2" fill="var(--surface-elevated)"/>
             </svg>
           </div>
           <div class="brand-text">
-            <h1 class="brand-title">PERIODIC SYSTEM // <span>CHEMIVERSE</span></h1>
-            <div class="brand-meta">KM-OS // 118 TENSORS // GIBBS · VSEPR · RATIONAL STOICHIOMETRY</div>
+            <h1 class="brand-title">Chemiverse</h1>
+            <div class="brand-meta">118 TENSORS // GIBBS · VSEPR · RATIONAL STOICHIOMETRY</div>
           </div>
         </div>
 
         <div class="header-nav">
-          <button type="button" class="hud-pill" id="mood-pill" title="Cycle KM-OS adaptive mood (observatory → nocturne → almanac → solstice)">
-            <span class="icon-warm stepped-pulse">●</span>
-            <span id="mood-text">MOOD: OBSERVATORY</span>
+          <button type="button" class="hud-pill" id="mood-pill" title="Switch Risograph print edition (Daylight Peach ↔ Darkroom Indigo)">
+            <span class="icon-warm stepped-pulse">◐</span>
+            <span id="mood-text">PRESS: DAY</span>
           </button>
-          <button type="button" class="hud-pill" id="field-pill" title="Cycle the living ASCII field behavior">
-            <span id="field-text">FIELD: QUANTUM</span>
+          <button type="button" class="hud-pill" id="field-pill" title="Cycle orbital field pattern">
+            <span id="field-text">FIELD: ORBITAL</span>
           </button>
           <button type="button" class="hud-pill" id="foley-pill" aria-pressed="false" title="Toggle WebAudio tactile foley">
             <span id="foley-text">FOLEY: OFF</span>
           </button>
           <a href="#reaction-lab-section" class="btn-retro btn-retro-primary">
-            <span>[ REACTION CHAMBER ]</span>
+            <span>REACTION CHAMBER</span>
           </a>
-          <a href="#engine-methods" class="btn-retro">[ METHODS ]</a>
+          <a href="#engine-methods" class="btn-retro">METHODS</a>
         </div>
       </div>
     </header>
@@ -142,7 +141,16 @@
 
     <!-- Authoritative periodic table grid -->
     <section class="table-stage km-hud km-corners" id="periodic-system" aria-labelledby="periodic-system-title">
-      <h2 class="sr-only" id="periodic-system-title">Periodic system of 118 elements</h2>
+      <div class="table-stage-bar">
+        <div class="table-stage-meta">
+          <h2 class="table-stage-title" id="periodic-system-title">Periodic System</h2>
+          <span class="table-stage-hint" id="table-mode-hint">Tap an element to inspect atomic shell &amp; tensor data</span>
+        </div>
+        <div class="mode-toggle" id="table-mode-toggle" role="group" aria-label="Periodic table tap action">
+          <button type="button" class="mode-toggle-btn active" data-mode="inspect" aria-pressed="true">INSPECT</button>
+          <button type="button" class="mode-toggle-btn" data-mode="stage" aria-pressed="false">STAGE</button>
+        </div>
+      </div>
       <div class="group-axis" aria-hidden="true">
         <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
         <span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span>
@@ -186,7 +194,7 @@
               </div>
             </div>
           </div>
-          <button class="btn-close" id="close-modal-btn" aria-label="[ × ] Close inspection window">[ × ]</button>
+          <button class="btn-close" id="close-modal-btn" aria-label="Close inspection window">× Close</button>
         </div>
 
         <div class="modal-body-split">
@@ -223,7 +231,7 @@
 
         <div class="modal-action-bar">
           <button class="btn-retro btn-retro-primary" id="send-to-lab-btn">
-            <span>[ + STAGE IN REACTION CHAMBER ]</span>
+            <span>+ Stage in Reaction Chamber</span>
           </button>
         </div>
       </div>
@@ -237,27 +245,42 @@
         <p class="header-desc">Stage any combination of elements with real molar amounts. The engine enumerates species from oxidation-state combinatorics, minimises Gibbs energy under exact element conservation, balances the equation with rational arithmetic, and solves the product geometry.</p>
       </div>
 
-      <!-- Curated benchmarks -->
-      <div class="benchmark-strip km-hud" id="benchmark-strip">
-        <span class="benchmark-label">REFERENCE LOADINGS //</span>
-        <button class="bench-pill" data-mix="H:2,O:1" data-temp="298">Water</button>
-        <button class="bench-pill" data-mix="Na:2,Cl:1" data-temp="298">Halite</button>
-        <button class="bench-pill" data-mix="C:1,H:2" data-temp="298">Methane</button>
-        <button class="bench-pill" data-mix="N:0.5,H:1.5" data-temp="298">Ammonia</button>
-        <button class="bench-pill" data-mix="C:1,O:1" data-temp="298">Carbon dioxide</button>
-        <button class="bench-pill" data-mix="H:1,S:0.125,O:2" data-temp="298">Sulfuric acid</button>
-        <button class="bench-pill" data-mix="Ca:1,C:1,O:1.5" data-temp="298">Calcite</button>
-        <button class="bench-pill" data-mix="Ti:1,O:1" data-temp="298">Titania</button>
-        <button class="bench-pill" data-mix="Fe:2,O:1.5" data-temp="298">Hematite</button>
-        <button class="bench-pill" data-mix="Ti:1,N:0.5" data-temp="298">Titanium nitride</button>
-        <button class="bench-pill" data-mix="Ga:1,As:1" data-temp="298">GaAs</button>
-        <button class="bench-pill" data-mix="Ni:1,Ti:1" data-temp="298">Nitinol</button>
-        <button class="bench-pill" data-mix="Fe:1,Cr:1,Ni:1,C:0.1" data-temp="298">Stainless steel</button>
-        <button class="bench-pill" data-mix="Co:1,Cr:1,Fe:1,Mn:1,Ni:1" data-temp="298">Cantor alloy</button>
-        <button class="bench-pill" data-mix="Xe:1,F:1" data-temp="700">XeF₂ (700 K)</button>
-        <button class="bench-pill" data-mix="Ar:1,F:1" data-temp="298">Argon inertness</button>
-        <button class="bench-pill" data-mix="Y:1,Ba:2,Cu:3,O:3.5" data-temp="298">Y–Ba–Cu–O oxides</button>
+      <!-- Curated explainer stories -->
+      <div class="stories-shell km-hud" id="stories-section" aria-label="Curated chemistry stories">
+        <div class="stories-head">
+          <span class="benchmark-label">EXPLAINER STORIES //</span>
+          <span class="stories-sub">Click a story to load its conditions &amp; inspect the physics</span>
+        </div>
+        <div class="stories-grid" id="stories-strip"></div>
+        <div class="story-takeaway hidden" id="story-takeaway" role="status" aria-live="polite"></div>
       </div>
+
+      <!-- Curated benchmarks (collapsible) -->
+      <details class="benchmark-details km-hud" id="benchmark-details">
+        <summary class="benchmark-summary">
+          <span class="benchmark-label">REFERENCE LOADINGS // 17 BENCHMARKS</span>
+          <span class="benchmark-chevron mono" aria-hidden="true">SHOW / HIDE</span>
+        </summary>
+        <div class="benchmark-strip" id="benchmark-strip">
+          <button class="bench-pill" data-mix="H:2,O:1" data-temp="298">Water</button>
+          <button class="bench-pill" data-mix="Na:2,Cl:1" data-temp="298">Halite</button>
+          <button class="bench-pill" data-mix="C:1,H:2" data-temp="298">Methane</button>
+          <button class="bench-pill" data-mix="N:0.5,H:1.5" data-temp="298">Ammonia</button>
+          <button class="bench-pill" data-mix="C:1,O:1" data-temp="298">Carbon dioxide</button>
+          <button class="bench-pill" data-mix="H:1,S:0.125,O:2" data-temp="298">Sulfuric acid</button>
+          <button class="bench-pill" data-mix="Ca:1,C:1,O:1.5" data-temp="298">Calcite</button>
+          <button class="bench-pill" data-mix="Ti:1,O:1" data-temp="298">Titania</button>
+          <button class="bench-pill" data-mix="Fe:2,O:1.5" data-temp="298">Hematite</button>
+          <button class="bench-pill" data-mix="Ti:1,N:0.5" data-temp="298">Titanium nitride</button>
+          <button class="bench-pill" data-mix="Ga:1,As:1" data-temp="298">GaAs</button>
+          <button class="bench-pill" data-mix="Ni:1,Ti:1" data-temp="298">Nitinol</button>
+          <button class="bench-pill" data-mix="Fe:1,Cr:1,Ni:1,C:0.1" data-temp="298">Stainless steel</button>
+          <button class="bench-pill" data-mix="Co:1,Cr:1,Fe:1,Mn:1,Ni:1" data-temp="298">Cantor alloy</button>
+          <button class="bench-pill" data-mix="Xe:1,F:1" data-temp="700">XeF₂ (700 K)</button>
+          <button class="bench-pill" data-mix="Ar:1,F:1" data-temp="298">Argon inertness</button>
+          <button class="bench-pill" data-mix="Y:1,Ba:2,Cu:3,O:3.5" data-temp="298">Y–Ba–Cu–O oxides</button>
+        </div>
+      </details>
 
       <!-- Staging crucible -->
       <div class="crucible-chamber km-hud km-corners">
@@ -269,8 +292,28 @@
           </div>
           <div class="chamber-head-actions">
             <span class="condition-readout mono" id="condition-readout">298 K · 1.00 bar</span>
-            <button class="btn-clear" id="clear-crucible-btn">[ CLEAR ]</button>
+            <button type="button" class="hud-pill live-pill active" id="live-toggle-btn" aria-pressed="true" title="Automatically recompute when scrubbing temperature or pressure">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span id="live-toggle-text">LIVE: ON</span>
+            </button>
+            <button type="button" class="btn-utility" id="copy-link-btn" title="Copy shareable URL for this reaction">Copy Link</button>
+            <button type="button" class="btn-utility hidden" id="undo-crucible-btn" title="Restore previous crucible mix">Undo</button>
+            <button class="btn-clear" id="clear-crucible-btn">Clear</button>
           </div>
+        </div>
+
+        <!-- Direct formula / mix input bar -->
+        <form class="mix-input-bar" id="mix-form" novalidate>
+          <span class="mix-prompt mono" aria-hidden="true">fx</span>
+          <input type="text" id="mix-input" placeholder="Fe + O2, H2SO4, or Ni:1,Ti:1" autocomplete="off" spellcheck="false" aria-label="Enter chemical formula or element mix">
+          <button type="submit" class="btn-retro" id="mix-load-btn">Load</button>
+        </form>
+        <div class="mix-error hidden" id="mix-error" role="alert" aria-live="polite"></div>
+
+        <!-- Recent runs strip -->
+        <div class="recent-runs-bar hidden" id="recent-runs-bar">
+          <span class="recent-label mono">RECENT //</span>
+          <div class="recent-runs-strip" id="recent-runs-strip"></div>
         </div>
 
         <div class="crucible-slots-area" id="crucible-elements-list"></div>
@@ -291,7 +334,7 @@
           </label>
           <div class="chamber-actions">
             <button class="trigger-synthesize-btn" id="synthesize-btn">
-              <span>[ COMPUTE REACTION ]</span>
+              <span>Compute Reaction</span>
             </button>
           </div>
         </div>
@@ -301,7 +344,10 @@
       <div class="result-dashboard hidden" id="reaction-result-card" role="region" aria-label="Reaction result" aria-live="polite">
         <div class="result-data-pane km-hud km-corners warm">
           <div class="equation-panel">
-            <div class="panel-meta">BALANCED STOICHIOMETRY · EXACT RATIONAL ARITHMETIC</div>
+            <div class="equation-panel-head">
+              <div class="panel-meta">BALANCED STOICHIOMETRY · EXACT RATIONAL ARITHMETIC</div>
+              <span class="audit-badge mono hidden" id="reaction-audit-badge" role="status" aria-live="polite">AUDIT —</span>
+            </div>
             <div class="equation-string" id="reaction-equation">—</div>
             <div class="equation-sub" id="reaction-equation-note"></div>
           </div>
@@ -362,8 +408,24 @@
             <div class="telemetry-grid" id="reaction-telemetry"></div>
           </div>
 
+          <div class="detail-panel ellingham-panel">
+            <div class="panel-meta-row">
+              <div class="panel-meta">ΔG(T) ELLINGHAM PROFILE · STABILITY SWEEP</div>
+              <span class="ellingham-temp-pill mono" id="ellingham-temp-pill">T = 298 K</span>
+            </div>
+            <div class="ellingham-chart-wrap" id="ellingham-chart"></div>
+            <div class="ellingham-crossovers mono" id="ellingham-crossovers"></div>
+          </div>
+
           <div class="detail-panel">
-            <div class="panel-meta">CANDIDATE SPECIES EVALUATED</div>
+            <div class="panel-meta-row">
+              <div class="panel-meta">CANDIDATE SPECIES EVALUATED</div>
+              <span class="candidate-hint">Click any row to compare &amp; preview 3D</span>
+            </div>
+            <div class="candidate-compare-banner hidden" id="candidate-compare-banner" role="status" aria-live="polite">
+              <div class="compare-text" id="candidate-compare-text"></div>
+              <button type="button" class="btn-utility" id="reset-winner-btn">Reset to Winner</button>
+            </div>
             <div class="candidate-list" id="reaction-candidates"></div>
             <div class="excluded-list" id="reaction-excluded"></div>
           </div>
@@ -373,6 +435,11 @@
           <div class="viewport-toolbar">
             <span class="viewport-caption" id="reaction-viewport-caption">3D PRODUCT TOPOLOGY</span>
             <div class="viewport-actions">
+              <div class="export-group" role="group" aria-label="Export reaction outputs">
+                <button type="button" class="btn-export" id="export-xyz-btn" title="Download 3D coordinates as XYZ">XYZ</button>
+                <button type="button" class="btn-export" id="export-json-btn" title="Download full reaction result as JSON">JSON</button>
+                <button type="button" class="btn-export" id="export-png-btn" title="Download 3D viewport snapshot as PNG">PNG</button>
+              </div>
               <button class="action-btn" id="toggle-spacefilling-lab" title="Toggle van der Waals spheres" aria-label="Toggle space filling">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <circle cx="12" cy="12" r="9"/>

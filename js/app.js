@@ -12,7 +12,19 @@
 
 import { ELEMENTS_TENSOR, TENSOR_BY_SYMBOL } from '../data/elements_tensor.js';
 import { deriveTensor } from './engine/physics/electronicConfig.js';
-import { react } from './engine/reactor.js';
+import { phaseAt } from './engine/physics/quantumNuance.js';
+import { react, previewCandidateGeometry } from './engine/reactor.js';
+import { auditReactionResult } from './engine/verify/invariants.js';
+import { sweepEllingham } from './engine/thermodynamics/ellingham.js';
+import { parseMixInput } from './ui/mixParser.js';
+import {
+  geometryToXYZ, resultToJSON, downloadText, downloadCanvasPNG,
+} from './ui/exportUtils.js';
+import { renderEllinghamSVG } from './ui/ellinghamChart.js';
+import { EXPLAINER_STORIES } from './ui/stories.js';
+import {
+  encodeShareHash, decodeShareHash, loadRecentRuns, saveRecentRun,
+} from './ui/urlState.js';
 import { Visualizer3D } from './molecule3d.js';
 import { LivingField } from '../design-os/living-field.js';
 import {
@@ -23,6 +35,8 @@ let livingField = null;
 let foleyEnabled = false;
 let stateResetTimer = null;
 let solveTimer = null;
+let liveDebounceTimer = null;
+let copyFeedbackTimer = null;
 let lastFocusedBeforeModal = null;
 let lastPhaseLabel = '';
 let moodIndex = 0;
@@ -88,15 +102,6 @@ const titleCase = (s) => String(s || '').replace(/-/g, ' ').replace(/\b\w/g, (c)
 
 const PHASE_LABEL = { solid: 'Solid', liquid: 'Liquid', gas: 'Gas', aqueous: 'Aqueous' };
 
-function elementPhaseAt(tensor, T) {
-  const mp = tensor.meltingPointK;
-  const bp = tensor.boilingPointK;
-  if (mp != null && T < mp) return 'solid';
-  if (bp != null && T >= bp) return 'gas';
-  if (mp != null && T >= mp) return 'liquid';
-  return tensor.stpPhase || 'solid';
-}
-
 // ---------------------------------------------------------------------------
 // Application state
 // ---------------------------------------------------------------------------
@@ -109,10 +114,22 @@ const state = {
   search: '',
   category: 'all',
   busy: false,
+  pendingCompute: false,
   lastResult: null,
   requestId: 0,
   workerReady: false,
   modalTab: 'bohr',
+  // New interactive UX state
+  live: true,
+  tableMode: 'inspect', // 'inspect' | 'stage'
+  undoStack: [],
+  activeStoryId: null,
+  selectedCandidateIdx: null,
+  previewCandidate: null,
+  previewGeometry: null,
+  lastEllingham: null,
+  lastEllinghamKey: '',
+  lastInput: null,
 };
 
 const derivedCache = new Map();
@@ -124,30 +141,28 @@ function derived(symbol) {
 const visualizers = { element: null, reaction: null };
 
 // ---------------------------------------------------------------------------
-// KM-OS mood & field registry
+// Risograph Press mood & field registry
 // ---------------------------------------------------------------------------
-const MOODS = ['observatory', 'nocturne', 'almanac', 'solstice'];
+const MOODS = ['riso-day', 'riso-indigo'];
+const MOOD_LABELS = { 'riso-day': 'DAY', 'riso-indigo': 'INDIGO' };
 const FIELDS = [
-  ['quantumWavefield', 'QUANTUM'],
+  ['quantumWavefield', 'ORBITAL'],
   ['lattice', 'LATTICE'],
-  ['constellation', 'CONSTELLATION'],
-  ['topography', 'TOPOGRAPHY'],
-  ['orbital', 'ORBITAL'],
-  ['currents', 'CURRENTS'],
+  ['orbital', 'RINGS'],
 ];
 
-let activeMood = document.documentElement.dataset.mood || 'observatory';
+let activeMood = document.documentElement.dataset.mood || 'riso-day';
 let activeField = 'quantumWavefield';
 
 function applyMood(mood, { announce = true } = {}) {
-  activeMood = MOODS.includes(mood) ? mood : 'observatory';
+  activeMood = MOODS.includes(mood) ? mood : 'riso-day';
   moodIndex = MOODS.indexOf(activeMood);
   document.documentElement.setAttribute('data-mood', activeMood);
   writePreference('km-mood', activeMood);
-  const label = `MOOD: ${activeMood.toUpperCase()}`;
+  const label = `PRESS: ${MOOD_LABELS[activeMood] || 'DAY'}`;
   if (announce) scrambleText($('#mood-text'), label);
   else setText('#mood-text', label);
-  $('#mood-pill')?.setAttribute('title', `Cycle adaptive mood; currently ${activeMood}`);
+  $('#mood-pill')?.setAttribute('title', `Switch Risograph print edition; currently ${activeMood}`);
 }
 
 function applyField([behavior, label], { announce = true } = {}) {
@@ -165,12 +180,29 @@ function applyField([behavior, label], { announce = true } = {}) {
 // Worker plumbing
 // ---------------------------------------------------------------------------
 let worker = null;
+let workerFailedToLoad = false;
+let workerSucceededOnce = false;
 let pending = new Map();
 
+function terminateWorker(reason = 'Worker terminated') {
+  if (worker) {
+    try { worker.terminate(); } catch { /* ignore */ }
+    worker = null;
+  }
+  state.workerReady = false;
+  if (pending.size) {
+    const err = Object.assign(new Error(reason), { isWorkerFailure: true });
+    for (const [, job] of pending) job.reject(err);
+    pending.clear();
+  }
+}
+
 function startWorker() {
+  if (workerFailedToLoad) return;
   try {
     worker = new Worker(new URL('./engine/worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = (event) => {
+      workerSucceededOnce = true;
       const { id, ok, result, error, stack } = event.data || {};
       const job = pending.get(id);
       if (!job) return;
@@ -180,36 +212,39 @@ function startWorker() {
     };
     worker.onerror = () => {
       // A worker that cannot load (e.g. file:// preview) falls back silently.
-      state.workerReady = false;
-      worker = null;
-      for (const [, job] of pending) job.reject(new Error('Worker unavailable'));
-      pending.clear();
+      if (!workerSucceededOnce) workerFailedToLoad = true;
+      terminateWorker('Worker unavailable');
       setEngineStatus();
     };
     state.workerReady = true;
   } catch {
-    worker = null;
-    state.workerReady = false;
+    workerFailedToLoad = true;
+    terminateWorker();
   }
   setEngineStatus();
 }
 
 function runReaction(input) {
   const id = ++state.requestId;
+  if (!worker && !workerFailedToLoad) startWorker();
   if (worker) {
     return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject });
-      worker.postMessage({ id, input });
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (!pending.has(id)) return;
         pending.delete(id);
-        reject(new Error('Reactor timed out'));
+        terminateWorker('Reactor timed out');
+        setEngineStatus();
+        reject(Object.assign(new Error('Reactor timed out'), { isWorkerFailure: true }));
       }, 12000);
-    }).catch(() => {
-      // Module workers are unavailable in some preview contexts (file://).
-      // Fall back to the same reactor on the main thread.
-      worker = null;
-      state.workerReady = false;
+      pending.set(id, {
+        resolve: (value) => { clearTimeout(timer); resolve(value); },
+        reject: (err) => { clearTimeout(timer); reject(err); },
+      });
+      worker.postMessage({ id, input });
+    }).catch((err) => {
+      // Fall back to the main thread only on worker timeout/crash; rethrow normal engine errors.
+      if (!err?.isWorkerFailure) throw err;
+      terminateWorker(err.message || 'Worker unavailable');
       setEngineStatus();
       return react(input);
     });
@@ -267,8 +302,51 @@ function buildPeriodicTable() {
       target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    if (cell.dataset.symbol) openModal(cell.dataset.symbol);
+    if (!cell.dataset.symbol) return;
+    if (state.tableMode === 'stage') {
+      toggleStageFromTable(cell.dataset.symbol);
+    } else {
+      openModal(cell.dataset.symbol);
+    }
   });
+}
+
+function toggleStageFromTable(symbol) {
+  if (!TENSOR_BY_SYMBOL[symbol]) return;
+  saveUndoSnapshot();
+  if (state.staged.has(symbol)) {
+    state.staged.delete(symbol);
+  } else {
+    state.staged.set(symbol, 1);
+  }
+  triggerFoley('click');
+  renderCrucible();
+  applyFilter();
+  pulseStageButton();
+  if (state.staged.size === 0) {
+    state.activeStoryId = null;
+    renderStoriesActiveState();
+    $('#reaction-result-card')?.classList.add('hidden');
+  } else if (state.live) {
+    scheduleLiveCompute(160);
+  }
+}
+
+function setTableMode(mode) {
+  state.tableMode = mode === 'stage' ? 'stage' : 'inspect';
+  const stage = $('#periodic-system');
+  if (stage) stage.dataset.tapMode = state.tableMode;
+  $$('#table-mode-toggle .mode-toggle-btn').forEach((btn) => {
+    const active = btn.dataset.mode === state.tableMode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  const hint = $('#table-mode-hint');
+  if (hint) {
+    hint.textContent = state.tableMode === 'stage'
+      ? 'Tap an element to stage or unstage it directly in the Reaction Crucible'
+      : 'Tap an element to inspect atomic shell & tensor data';
+  }
 }
 
 function applyFilter() {
@@ -290,7 +368,7 @@ function applyFilter() {
     cell.classList.toggle('staged', state.staged.has(el.symbol));
 
     // Whole-environment statefulness: thermal regime repaints the state dots.
-    const phase = elementPhaseAt(el, state.T);
+    const phase = phaseAt(el, state.T);
     const dot = cell.querySelector('.state-dot');
     if (dot) {
       dot.className = `state-dot ${phase}`;
@@ -320,7 +398,7 @@ function openModal(symbol) {
   lastFocusedBeforeModal = document.activeElement;
   state.selected = symbol;
   const t = derived(symbol);
-  const phase = elementPhaseAt(tensor, state.T);
+  const phase = phaseAt(tensor, state.T);
 
   $('#modal-symbol').textContent = tensor.symbol;
   $('#modal-symbol').style.color = tensor.color || 'var(--accent-primary)';
@@ -409,22 +487,86 @@ function setModalTab(tab, force = false) {
 // ---------------------------------------------------------------------------
 // Crucible
 // ---------------------------------------------------------------------------
+const MAX_UNDO_STACK = 10;
+
+function saveUndoSnapshot() {
+  state.undoStack.push({
+    staged: [...state.staged.entries()],
+    T: state.T,
+    logP: state.logP,
+    supercell: state.supercell,
+  });
+  if (state.undoStack.length > MAX_UNDO_STACK) state.undoStack.shift();
+  updateUndoButton();
+}
+
+function updateUndoButton() {
+  const btn = $('#undo-crucible-btn');
+  if (!btn) return;
+  btn.classList.toggle('hidden', state.undoStack.length === 0);
+}
+
+function undoCrucible() {
+  if (!state.undoStack.length) return;
+  const snap = state.undoStack.pop();
+  state.staged.clear();
+  for (const [symbol, moles] of snap.staged) {
+    if (TENSOR_BY_SYMBOL[symbol]) state.staged.set(symbol, moles);
+  }
+  state.T = snap.T;
+  state.logP = snap.logP;
+  state.supercell = snap.supercell;
+  syncConditionInputs();
+  renderCrucible();
+  applyFilter();
+  updateConditionReadout();
+  updateUndoButton();
+  triggerFoley('click');
+  if (state.staged.size > 0) compute();
+  else {
+    state.activeStoryId = null;
+    renderStoriesActiveState();
+    $('#reaction-result-card')?.classList.add('hidden');
+  }
+}
+
+function syncConditionInputs() {
+  const tSlider = $('#temp-slider');
+  if (tSlider) tSlider.value = String(Math.round(state.T));
+  const pSlider = $('#pressure-slider');
+  if (pSlider) pSlider.value = String(state.logP);
+  const scSelect = $('#supercell-select');
+  if (scSelect) scSelect.value = String(state.supercell);
+}
+
 function addElement(symbol, moles = 1) {
   if (!TENSOR_BY_SYMBOL[symbol]) return;
-  if (!state.staged.has(symbol)) state.staged.set(symbol, moles);
+  if (!state.staged.has(symbol)) {
+    saveUndoSnapshot();
+    state.staged.set(symbol, moles);
+  }
   renderCrucible();
   applyFilter();
   pulseStageButton();
 }
 
 function removeElement(symbol) {
+  saveUndoSnapshot();
   state.staged.delete(symbol);
+  if (state.staged.size === 0) {
+    state.activeStoryId = null;
+    renderStoriesActiveState();
+    $('#reaction-result-card')?.classList.add('hidden');
+  }
   renderCrucible();
   applyFilter();
 }
 
 function clearCrucible() {
+  if (state.staged.size > 0) saveUndoSnapshot();
   state.staged.clear();
+  state.activeStoryId = null;
+  renderStoriesActiveState();
   renderCrucible();
   applyFilter();
   $('#reaction-result-card')?.classList.add('hidden');
@@ -439,14 +581,17 @@ function renderCrucible() {
   if (!count) {
     list.innerHTML = `
       <div class="crucible-empty-state">
-        <pre class="crucible-ascii" aria-hidden="true">  ┌───────────────┐
-  │   ·   ·   ·   │
-  │      ╲│╱      │
-  │   ─── ◉ ───   │
-  │      ╱│╲      │
-  │   ·   ·   ·   │
-  └───────────────┘</pre>
-        <p class="crucible-empty-prompt">NO ELEMENTS STAGED // SELECT FROM THE PERIODIC SYSTEM</p>
+        <svg class="crucible-empty-svg" viewBox="0 0 120 60" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <ellipse cx="44" cy="14" rx="8" ry="4.5" fill="var(--ink-primary)" opacity="0.7"/>
+          <ellipse cx="44" cy="11.5" rx="8" ry="4.5" fill="var(--accent-primary)" stroke="var(--ink-primary)" stroke-width="1.2"/>
+          <ellipse cx="74" cy="18" rx="7" ry="4" fill="var(--ink-primary)" opacity="0.7"/>
+          <ellipse cx="74" cy="15.5" rx="7" ry="4" fill="var(--accent-mauve)" stroke="var(--ink-primary)" stroke-width="1.2"/>
+          <ellipse cx="59" cy="27" rx="9" ry="5" fill="var(--ink-primary)" opacity="0.75"/>
+          <ellipse cx="59" cy="24" rx="9" ry="5" fill="var(--surface-elevated)" stroke="var(--ink-primary)" stroke-width="1.2"/>
+          <path d="M22 38 C32 54, 88 54, 98 38" fill="none" stroke="var(--ink-primary)" stroke-width="1.8" stroke-linecap="round"/>
+          <line x1="20" y1="38" x2="100" y2="38" stroke="var(--ink-primary)" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.5"/>
+        </svg>
+        <p class="crucible-empty-prompt">NO ELEMENTS STAGED — SELECT FROM THE PERIODIC SYSTEM</p>
         <p class="crucible-empty-hint">or load a reference composition above</p>
       </div>`;
     return;
@@ -480,13 +625,175 @@ function bindCrucibleEvents() {
     const symbol = input.dataset.moles;
     const value = Math.max(0.01, Number(input.value) || 0.01);
     state.staged.set(symbol, value);
+    if (state.activeStoryId) {
+      state.activeStoryId = null;
+      renderStoriesActiveState();
+    }
     updateConditionReadout();
+    if (state.live && state.staged.size > 0) scheduleLiveCompute(200);
   });
   list.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-remove]');
     if (btn) removeElement(btn.dataset.remove);
   });
-  $('#clear-crucible-btn').addEventListener('click', clearCrucible);
+  $('#clear-crucible-btn')?.addEventListener('click', clearCrucible);
+  $('#undo-crucible-btn')?.addEventListener('click', undoCrucible);
+
+  // Live auto-compute toggle
+  $('#live-toggle-btn')?.addEventListener('click', () => {
+    state.live = !state.live;
+    writePreference('km-live', state.live ? 'on' : 'off');
+    updateLiveToggleUI();
+    triggerFoley('click');
+  });
+
+  // Shareable URL Copy Link
+  $('#copy-link-btn')?.addEventListener('click', copyShareLink);
+
+  // Direct formula / mix input
+  const mixForm = $('#mix-form');
+  const mixInput = $('#mix-input');
+  const mixError = $('#mix-error');
+  mixForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const raw = mixInput?.value || '';
+    const parsed = parseMixInput(raw);
+    if (!parsed.ok) {
+      if (mixError) {
+        mixError.textContent = parsed.error || 'Invalid formula or mix.';
+        mixError.classList.remove('hidden');
+      }
+      mixInput?.setAttribute('aria-invalid', 'true');
+      triggerFoley('error');
+      return;
+    }
+    if (mixError) {
+      mixError.textContent = '';
+      mixError.classList.add('hidden');
+    }
+    mixInput?.removeAttribute('aria-invalid');
+    saveUndoSnapshot();
+    state.staged.clear();
+    for (const { symbol, moles } of parsed.entries) {
+      state.staged.set(symbol, moles);
+    }
+    state.activeStoryId = null;
+    renderStoriesActiveState();
+    renderCrucible();
+    applyFilter();
+    updateConditionReadout();
+    triggerFoley('confirm');
+    compute();
+  });
+
+  // Recent runs click-to-restore
+  $('#recent-runs-strip')?.addEventListener('click', (event) => {
+    const pill = event.target.closest('.recent-pill');
+    if (!pill) return;
+    const mix = parseMix(pill.dataset.mix || '');
+    if (!mix.length) return;
+    saveUndoSnapshot();
+    state.staged.clear();
+    for (const [symbol, moles] of mix) state.staged.set(symbol, moles);
+    state.T = Number(pill.dataset.temp) || 298;
+    state.logP = Number(pill.dataset.logp) || 0;
+    state.supercell = Number(pill.dataset.sc) || 2;
+    state.activeStoryId = null;
+    renderStoriesActiveState();
+    syncConditionInputs();
+    renderCrucible();
+    applyFilter();
+    updateConditionReadout();
+    triggerFoley('click');
+    compute();
+  });
+}
+
+function updateLiveToggleUI() {
+  const btn = $('#live-toggle-btn');
+  const txt = $('#live-toggle-text');
+  if (btn) {
+    btn.classList.toggle('active', state.live);
+    btn.setAttribute('aria-pressed', String(state.live));
+  }
+  if (txt) txt.textContent = state.live ? 'LIVE: ON' : 'LIVE: OFF';
+}
+
+function scheduleLiveCompute(delayMs = 140) {
+  if (liveDebounceTimer) clearTimeout(liveDebounceTimer);
+  liveDebounceTimer = setTimeout(() => {
+    liveDebounceTimer = null;
+    if (!state.live || state.staged.size === 0) return;
+    if (state.busy) {
+      state.pendingCompute = true;
+      return;
+    }
+    compute();
+  }, delayMs);
+}
+
+async function copyShareLink() {
+  const hash = encodeShareHash({
+    staged: state.staged,
+    T: state.T,
+    logP: state.logP,
+    supercell: state.supercell,
+  });
+  try {
+    window.history.replaceState(null, '', hash);
+  } catch { /* ignore in sandboxed frames */ }
+  const fullUrl = `${window.location.href.split('#')[0]}${hash}`;
+  let copied = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(fullUrl);
+      copied = true;
+    }
+  } catch {
+    copied = false;
+  }
+  if (!copied) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = fullUrl;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      copied = document.execCommand('copy');
+      ta.remove();
+    } catch {
+      copied = false;
+    }
+  }
+  const btn = $('#copy-link-btn');
+  if (btn) {
+    if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
+    btn.textContent = copied ? 'Copied!' : 'URL Updated';
+    btn.classList.add('copied');
+    copyFeedbackTimer = setTimeout(() => {
+      btn.textContent = 'Copy Link';
+      btn.classList.remove('copied');
+    }, 1600);
+  }
+  triggerFoley('confirm');
+}
+
+function renderRecentRuns(runs = loadRecentRuns()) {
+  const bar = $('#recent-runs-bar');
+  const strip = $('#recent-runs-strip');
+  if (!bar || !strip) return;
+  if (!runs.length) {
+    bar.classList.add('hidden');
+    strip.innerHTML = '';
+    return;
+  }
+  bar.classList.remove('hidden');
+  strip.innerHTML = runs.map((run) => {
+    const pText = Math.pow(10, run.logP || 0);
+    const title = `${run.mix} · ${Math.round(run.T)} K · ${fmtSci(pText)} bar`;
+    return `<button type="button" class="recent-pill" data-mix="${esc(run.mix)}" data-temp="${esc(run.T)}" data-logp="${esc(run.logP)}" data-sc="${esc(run.supercell || 2)}" title="${esc(title)}">${esc(run.label)} · ${Math.round(run.T)} K</button>`;
+  }).join('');
 }
 
 function pulseStageButton() {
@@ -595,7 +902,21 @@ async function compute() {
   try {
     const result = await runReaction(input);
     state.lastResult = result;
+    state.lastInput = input;
+    state.selectedCandidateIdx = null;
+    state.previewCandidate = null;
+    state.previewGeometry = null;
     renderResult(result, input);
+    const mixStr = input.elements.map((e) => `${e.symbol}:${e.moles}`).join(',');
+    const label = result.primary?.formula || input.elements.map((e) => e.symbol).join('+');
+    const updatedRuns = saveRecentRun({
+      mix: mixStr,
+      label,
+      T: state.T,
+      logP: state.logP,
+      supercell: state.supercell,
+    });
+    renderRecentRuns(updatedRuns);
     setKmState('surge', 1400);
     triggerFoley('confirm');
   } catch (error) {
@@ -605,10 +926,16 @@ async function compute() {
   } finally {
     state.busy = false;
     stopSolving();
+    if (state.pendingCompute && state.live && state.staged.size > 0) {
+      state.pendingCompute = false;
+      compute();
+    }
   }
 }
 
 function showStatus(message, tone = 'info') {
+  const badge = $('#reaction-audit-badge');
+  if (badge) badge.classList.add('hidden');
   const banner = $('#reaction-status');
   if (!banner) return;
   banner.className = `status-banner ${tone}`;
@@ -617,9 +944,33 @@ function showStatus(message, tone = 'info') {
   $('#reaction-result-card')?.classList.remove('hidden');
 }
 
+function updateAuditBadge(input, result) {
+  const badge = $('#reaction-audit-badge');
+  if (!badge) return;
+  try {
+    const audit = auditReactionResult(input, result);
+    badge.classList.remove('hidden', 'is-pass', 'is-fail');
+    if (audit.ok) {
+      badge.classList.add('is-pass');
+      badge.textContent = `INVARIANTS OK · ${audit.passed}/${audit.passed}`;
+      badge.title = `All ${audit.passed} Tier 1 physical invariants verified (atom conservation, geometry fidelity, charge neutrality, Second Law, numerical sanity).`;
+    } else {
+      badge.classList.add('is-fail');
+      badge.textContent = `AUDIT FAIL · ${audit.failed} ISSUE${audit.failed === 1 ? '' : 'S'}`;
+      badge.title = audit.issues.join(' | ');
+    }
+  } catch (err) {
+    badge.classList.remove('hidden', 'is-pass');
+    badge.classList.add('is-fail');
+    badge.textContent = 'AUDIT ERROR';
+    badge.title = err.message;
+  }
+}
+
 function renderResult(result, input) {
   const card = $('#reaction-result-card');
   card.classList.remove('hidden');
+  updateAuditBadge(input, result);
 
   const equationText = result.equationHTML || result.equation;
   if (result.inert) $('#reaction-equation').textContent = equationText;
@@ -748,23 +1099,29 @@ function renderResult(result, input) {
       <span class="telemetry-value mono">${esc(v)}</span>
     </div>`).join('');
 
-  // Candidates — character-native ΔG profile for the simplex basin.
+  // Ellingham ΔG(T) stability sweep chart
+  renderEllinghamPanel(input);
+
+  // Candidates — character-native ΔG profile for the simplex basin (clickable to compare & preview).
   const candidates = result.candidates || [];
   const maxAbs = Math.max(1, ...candidates.map((c) => Math.abs(c.deltaG || 0)));
   const ranked = candidates.slice(0, 12);
   const spark = brailleSparkline(ranked.map((c) => c.deltaG || 0));
+  $('#candidate-compare-banner')?.classList.add('hidden');
   $('#reaction-candidates').innerHTML = ranked.length
     ? `<div class="candidate-sparkline" title="Relative Gibbs energy of ranked candidates" aria-hidden="true">ΔG PROFILE ${spark}</div>`
       + ranked.map((c, i) => {
         const ratio = Math.min(1, Math.abs(c.deltaG || 0) / maxAbs);
         const negative = (c.deltaG || 0) < 0;
+        const isWinner = primary && c.formula === primary.formula;
         return `
-          <div class="candidate-row">
+          <div class="candidate-row${isWinner ? ' is-winner' : ''}" data-candidate-index="${i}" role="button" tabindex="0" aria-pressed="false">
             <span class="candidate-rank">${String(i + 1).padStart(2, '0')}</span>
             <span class="candidate-formula">${esc(c.formula)}</span>
             <span class="candidate-kind">${esc(titleCase(c.kind))} · ${esc(PHASE_LABEL[c.phase] || c.phase)}</span>
             <span class="candidate-meter ${negative ? 'neg' : 'pos'}" aria-hidden="true">${asciiBar(ratio, 10)}</span>
             <span class="candidate-g mono">${c.deltaG == null ? '—' : `${fmt(c.deltaG, 1)} kJ`}</span>
+            ${isWinner ? '<span class="kind-chip meta">winner</span>' : ''}
             ${c.estimated ? '<span class="kind-chip est">est</span>' : ''}
           </div>`;
       }).join('')
@@ -784,6 +1141,142 @@ function renderResult(result, input) {
     const pane = $('#reaction-3d-canvas');
     if (pane) pane.innerHTML = `<div class="viewport-fallback">WebGL context unavailable: ${esc(error.message)}. Thermodynamic and bonding results remain valid.</div>`;
   }
+}
+
+function renderEllinghamPanel(input) {
+  const chart = $('#ellingham-chart');
+  const crossoversEl = $('#ellingham-crossovers');
+  const tempPill = $('#ellingham-temp-pill');
+  if (!chart) return;
+  if (tempPill) tempPill.textContent = `T = ${Math.round(state.T)} K`;
+
+  const key = `${input.elements.map((e) => `${e.symbol}:${e.moles}`).join(',')}|${input.P.toExponential(2)}`;
+  if (state.lastEllinghamKey !== key || !state.lastEllingham) {
+    try {
+      state.lastEllingham = sweepEllingham(
+        { elements: input.elements, P: input.P },
+        { tMin: 298, tMax: 3000, steps: 28 },
+      );
+      state.lastEllinghamKey = key;
+    } catch (error) {
+      state.lastEllingham = null;
+      state.lastEllinghamKey = '';
+      chart.innerHTML = `<div class="empty-note" style="padding:12px;">Ellingham sweep unavailable: ${esc(error.message)}</div>`;
+      if (crossoversEl) crossoversEl.innerHTML = '';
+      return;
+    }
+  }
+  updateEllinghamChartSVG();
+}
+
+function updateEllinghamChartSVG() {
+  const chart = $('#ellingham-chart');
+  const crossoversEl = $('#ellingham-crossovers');
+  const tempPill = $('#ellingham-temp-pill');
+  if (tempPill) tempPill.textContent = `T = ${Math.round(state.T)} K`;
+  if (!chart || !state.lastEllingham) return;
+  chart.innerHTML = renderEllinghamSVG(state.lastEllingham, {
+    currentT: state.T,
+    width: 760,
+    height: 280,
+  });
+  if (crossoversEl) {
+    const bits = [];
+    for (const c of (state.lastEllingham.crossovers || []).slice(0, 4)) {
+      bits.push(`<span class="crossover-badge">${esc(c.a)} / ${esc(c.b)} cross @ ${Math.round(c.T)} K</span>`);
+    }
+    for (const z of (state.lastEllingham.zeroCrossings || []).slice(0, 3)) {
+      bits.push(`<span class="crossover-badge">${esc(z.formula)} ΔG=0 @ ${Math.round(z.T)} K</span>`);
+    }
+    crossoversEl.innerHTML = bits.length
+      ? bits.join('')
+      : '<span class="empty-note">No curve crossovers detected between 298–3000 K.</span>';
+  }
+}
+
+function buildCandidatePreviewGeometry(candidate) {
+  const result = state.lastResult;
+  if (!candidate) return null;
+  const prod = result?.products?.find((p) => p.formula === candidate.formula && p.geometry?.atoms?.length);
+  if (prod) return prod.geometry;
+  return previewCandidateGeometry(candidate, state.supercell);
+}
+
+function compareCandidate(index) {
+  const result = state.lastResult;
+  const ranked = (result?.candidates || []).slice(0, 12);
+  const candidate = ranked[index];
+  if (!candidate) return;
+
+  state.selectedCandidateIdx = index;
+  $$('#reaction-candidates .candidate-row').forEach((row) => {
+    const active = Number(row.dataset.candidateIndex) === index;
+    row.classList.toggle('selected', active);
+    row.setAttribute('aria-pressed', String(active));
+  });
+
+  const primary = result.primary;
+  const reasons = [];
+  if (primary && candidate.formula === primary.formula) {
+    reasons.push(`<strong>${esc(candidate.formula)}</strong> is the thermodynamic winner at ${Math.round(state.T)} K (ΔG = ${fmt(candidate.deltaG, 1)} kJ/mol).`);
+  } else {
+    const diff = (candidate.deltaG != null && primary?.deltaG != null)
+      ? candidate.deltaG - primary.deltaG
+      : null;
+    if (diff != null && diff > 0) {
+      reasons.push(`<strong>${esc(candidate.formula)}</strong> lost to <strong>${esc(primary?.formula || 'winner')}</strong> by <strong>+${fmt(diff, 1)} kJ/mol</strong> in ΔG at ${Math.round(state.T)} K.`);
+    } else if (diff != null && diff < 0) {
+      reasons.push(`<strong>${esc(candidate.formula)}</strong> has ΔG = ${fmt(candidate.deltaG, 1)} kJ/mol (${fmt(diff, 1)} kJ/mol vs ${esc(primary?.formula || 'winner')}), but stoichiometry/conservation favored the winner mix.`);
+    } else {
+      reasons.push(`<strong>${esc(candidate.formula)}</strong> (${esc(titleCase(candidate.kind))}) was outranked during Gibbs minimisation at ${Math.round(state.T)} K.`);
+    }
+    const excludedMatch = (result.excluded || []).find((e) => e.formula === candidate.formula);
+    if (excludedMatch?.barrier) {
+      reasons.push(`Kinetic barrier: Ea = ${fmt(excludedMatch.barrier.Ea, 0)} kJ/mol (onset ~${fmt(excludedMatch.barrier.thresholdT, 0)} K).`);
+    }
+    if (candidate.phase && primary?.phase && candidate.phase !== primary.phase) {
+      reasons.push(`Phase contrast: ${candidate.phase} vs winner's ${primary.phase}.`);
+    }
+  }
+
+  const preview = buildCandidatePreviewGeometry(candidate);
+  state.previewCandidate = candidate;
+  state.previewGeometry = preview;
+  if (preview?.atoms?.length && visualizers.reaction) {
+    visualizers.reaction.renderGeometry(preview);
+    const caption = $('#reaction-viewport-caption');
+    if (caption) caption.textContent = `PREVIEW · ${candidate.formula} (${preview.mode === 'crystal' ? titleCase(preview.lattice || 'crystal') : (preview.shape || 'molecule')})`;
+    const legend = $('#reaction-legend');
+    if (legend) {
+      const seen = new Map();
+      for (const atom of preview.atoms) {
+        if (!seen.has(atom.symbol)) seen.set(atom.symbol, atom.color);
+      }
+      legend.innerHTML = [...seen.entries()].map(([symbol, color]) => `
+        <span class="legend-item"><span class="legend-dot" style="background:${esc(color)}"></span>${esc(symbol)}</span>`).join('');
+    }
+  } else {
+    reasons.push('3D preview unavailable for this candidate geometry.');
+  }
+
+  const banner = $('#candidate-compare-banner');
+  const text = $('#candidate-compare-text');
+  if (text) text.innerHTML = reasons.join(' ');
+  banner?.classList.remove('hidden');
+  triggerFoley('click');
+}
+
+function resetToWinner() {
+  state.selectedCandidateIdx = null;
+  state.previewCandidate = null;
+  state.previewGeometry = null;
+  $$('#reaction-candidates .candidate-row').forEach((row) => {
+    row.classList.remove('selected');
+    row.setAttribute('aria-pressed', 'false');
+  });
+  $('#candidate-compare-banner')?.classList.add('hidden');
+  if (state.lastResult) renderReactionViewport(state.lastResult);
+  triggerFoley('click');
 }
 
 function setText(selector, text) {
@@ -824,13 +1317,98 @@ function renderReactionViewport(result) {
 }
 
 // ---------------------------------------------------------------------------
+// Explainer stories
+// ---------------------------------------------------------------------------
+function renderStories() {
+  const strip = $('#stories-strip');
+  if (!strip) return;
+  strip.innerHTML = EXPLAINER_STORIES.map((story) => {
+    const P = Math.pow(10, story.logP || 0);
+    const active = state.activeStoryId === story.id;
+    return `
+      <button type="button" class="story-card${active ? ' active' : ''}" data-story-id="${esc(story.id)}" aria-pressed="${String(active)}">
+        <span class="story-tag">${esc(story.tag)}</span>
+        <span class="story-title">${esc(story.title)}</span>
+        <span class="story-summary">${esc(story.summary)}</span>
+        <span class="story-meta">${Math.round(story.T)} K · ${fmtSci(P)} bar</span>
+      </button>`;
+  }).join('');
+}
+
+function renderStoriesActiveState() {
+  $$('#stories-strip .story-card').forEach((card) => {
+    const active = card.dataset.storyId === state.activeStoryId;
+    card.classList.toggle('active', active);
+    card.setAttribute('aria-pressed', String(active));
+  });
+  const takeaway = $('#story-takeaway');
+  if (!takeaway) return;
+  const activeStory = EXPLAINER_STORIES.find((s) => s.id === state.activeStoryId);
+  if (!activeStory) {
+    takeaway.classList.add('hidden');
+    takeaway.innerHTML = '';
+    return;
+  }
+  const compareBtn = activeStory.compareMix
+    ? ` <button type="button" class="bench-pill story-compare-btn" id="story-compare-btn" data-compare-mix="${esc(activeStory.compareMix)}">Compare: ${esc(activeStory.compareMix)}</button>`
+    : '';
+  takeaway.innerHTML = `<strong>TAKEAWAY //</strong>${esc(activeStory.takeaway)}${compareBtn}`;
+  takeaway.classList.remove('hidden');
+}
+
+function bindStories() {
+  $('#stories-strip')?.addEventListener('click', (event) => {
+    const card = event.target.closest('.story-card');
+    if (!card) return;
+    const story = EXPLAINER_STORIES.find((s) => s.id === card.dataset.storyId);
+    if (!story) return;
+    const parsed = parseMixInput(story.mix);
+    if (!parsed.ok) return;
+    saveUndoSnapshot();
+    state.staged.clear();
+    for (const { symbol, moles } of parsed.entries) state.staged.set(symbol, moles);
+    state.T = story.T;
+    state.logP = story.logP || 0;
+    state.activeStoryId = story.id;
+    syncConditionInputs();
+    renderStoriesActiveState();
+    renderCrucible();
+    applyFilter();
+    updateConditionReadout();
+    triggerFoley('confirm');
+    compute();
+  });
+
+  $('#story-takeaway')?.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-compare-mix]');
+    if (!btn) return;
+    const parsed = parseMixInput(btn.dataset.compareMix || '');
+    if (!parsed.ok) return;
+    saveUndoSnapshot();
+    state.staged.clear();
+    for (const { symbol, moles } of parsed.entries) state.staged.set(symbol, moles);
+    state.activeStoryId = null;
+    syncConditionInputs();
+    renderStoriesActiveState();
+    renderCrucible();
+    applyFilter();
+    updateConditionReadout();
+    triggerFoley('confirm');
+    compute();
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Benchmarks
 // ---------------------------------------------------------------------------
 function parseMix(mix) {
   const out = [];
   for (const part of String(mix).split(',')) {
     const [symbol, moles] = part.split(':');
-    if (symbol && TENSOR_BY_SYMBOL[symbol.trim()]) out.push([symbol.trim(), Number(moles) || 1]);
+    const n = moles === undefined || moles.trim() === '' ? 1 : Number(moles);
+    if (symbol && TENSOR_BY_SYMBOL[symbol.trim()] && Number.isFinite(n) && n > 0) {
+      out.push([symbol.trim(), n]);
+    }
   }
   return out;
 }
@@ -839,6 +1417,7 @@ function bindBenchmarks() {
   $('#benchmark-strip')?.addEventListener('click', (event) => {
     const pill = event.target.closest('.bench-pill');
     if (!pill) return;
+    saveUndoSnapshot();
     const mix = parseMix(pill.dataset.mix || '');
     state.staged.clear();
     for (const [symbol, moles] of mix) state.staged.set(symbol, moles);
@@ -847,6 +1426,8 @@ function bindBenchmarks() {
       const slider = $('#temp-slider');
       if (slider) slider.value = state.T;
     }
+    state.activeStoryId = null;
+    renderStoriesActiveState();
     renderCrucible();
     applyFilter();
     updateConditionReadout();
@@ -884,17 +1465,84 @@ function bindControls() {
   $('#temp-slider')?.addEventListener('input', (event) => {
     state.T = Number(event.target.value);
     updateConditionReadout({ animate: true });
+    updateEllinghamChartSVG();
     applyFilter();
     if (!state.busy) setKmState('thinking', 420);
+    if (state.live && state.staged.size > 0) scheduleLiveCompute(140);
   });
 
   $('#pressure-slider')?.addEventListener('input', (event) => {
     state.logP = Number(event.target.value);
     updateConditionReadout();
+    if (state.live && state.staged.size > 0) scheduleLiveCompute(140);
   });
 
   $('#supercell-select')?.addEventListener('change', (event) => {
     state.supercell = Number(event.target.value);
+    if (state.live && state.staged.size > 0) scheduleLiveCompute(120);
+  });
+
+  // Periodic table tap mode toggle (INSPECT / STAGE)
+  $('#table-mode-toggle')?.addEventListener('click', (event) => {
+    const btn = event.target.closest('.mode-toggle-btn');
+    if (!btn) return;
+    setTableMode(btn.dataset.mode);
+    triggerFoley('click');
+  });
+
+  // Interactive candidate comparison
+  $('#reaction-candidates')?.addEventListener('click', (event) => {
+    const row = event.target.closest('.candidate-row[data-candidate-index]');
+    if (!row) return;
+    compareCandidate(Number(row.dataset.candidateIndex));
+  });
+  $('#reaction-candidates')?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const row = event.target.closest('.candidate-row[data-candidate-index]');
+    if (!row) return;
+    event.preventDefault();
+    compareCandidate(Number(row.dataset.candidateIndex));
+  });
+  $('#reset-winner-btn')?.addEventListener('click', resetToWinner);
+
+  // Export buttons (XYZ / JSON / PNG)
+  $('#export-xyz-btn')?.addEventListener('click', () => {
+    const geom = state.previewGeometry || state.lastResult?.primary?.geometry;
+    if (!geom?.atoms?.length) return;
+    const name = state.previewCandidate?.formula || state.lastResult?.primary?.formula || 'chemiverse';
+    const xyz = geometryToXYZ(geom, `${name} (${Math.round(state.T)} K)`);
+    downloadText(`${name.replace(/[^A-Za-z0-9_-]/g, '_')}.xyz`, xyz, 'chemical/x-xyz');
+    triggerFoley('confirm');
+  });
+  $('#export-json-btn')?.addEventListener('click', () => {
+    if (!state.lastResult) return;
+    const name = state.previewCandidate?.formula || state.lastResult?.primary?.formula || 'chemiverse';
+    const json = resultToJSON(state.lastResult, {
+      T: state.T,
+      P: Math.pow(10, state.logP),
+      supercell: state.supercell,
+      staged: [...state.staged.entries()],
+    });
+    downloadText(`${name.replace(/[^A-Za-z0-9_-]/g, '_')}.json`, json, 'application/json');
+    triggerFoley('confirm');
+  });
+  $('#export-png-btn')?.addEventListener('click', () => {
+    const viz = visualizers.reaction;
+    if (!viz) return;
+    const name = state.previewCandidate?.formula || state.lastResult?.primary?.formula || 'chemiverse';
+    const filename = `${name.replace(/[^A-Za-z0-9_-]/g, '_')}.png`;
+    const dataUrl = viz.exportPNG?.();
+    if (dataUrl) {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } else {
+      downloadCanvasPNG(viz.getCanvas?.(), filename);
+    }
+    triggerFoley('confirm');
   });
 
   $('#synthesize-btn')?.addEventListener('click', compute);
@@ -935,7 +1583,7 @@ function bindControls() {
       }
     }
     if ((event.key === '/' || (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)))
-      && document.activeElement?.tagName !== 'INPUT') {
+      && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
       event.preventDefault();
       $('#search-input')?.focus();
     }
@@ -998,7 +1646,7 @@ function bindControls() {
 // ---------------------------------------------------------------------------
 function boot() {
   const storedMood = readPreference('km-mood');
-  applyMood(MOODS.includes(storedMood) ? storedMood : (document.documentElement.dataset.mood || 'observatory'), { announce: false });
+  applyMood(MOODS.includes(storedMood) ? storedMood : 'riso-day', { announce: false });
 
   const storedField = readPreference('km-field');
   const initialField = FIELDS.find(([id]) => id === storedField) || FIELDS[0];
@@ -1014,19 +1662,52 @@ function boot() {
   $('#foley-pill')?.setAttribute('aria-pressed', String(foleyEnabled));
   setText('#foley-text', `FOLEY: ${foleyEnabled ? 'ON' : 'OFF'}`);
 
+  const storedLive = readPreference('km-live');
+  state.live = storedLive === null ? true : storedLive === 'on';
+  updateLiveToggleUI();
+
   buildPeriodicTable();
+  setTableMode('inspect');
+  renderStories();
+  bindStories();
   bindCrucibleEvents();
   bindBenchmarks();
   bindControls();
+  renderRecentRuns();
+  updateUndoButton();
   updateConditionReadout();
   renderCrucible();
   applyFilter();
   startWorker();
   setKmState('idle');
 
-  // Hydrate a demonstrative first loading (water) so the instrument is alive.
-  state.staged.set('H', 2);
-  state.staged.set('O', 1);
+  // Hydrate from shareable URL hash when present; otherwise default to Water.
+  const applySharedHash = () => {
+    const shared = decodeShareHash(window.location.hash);
+    if (!shared?.staged?.length) return false;
+    state.staged.clear();
+    for (const [symbol, moles] of shared.staged) state.staged.set(symbol, moles);
+    state.T = shared.T;
+    state.logP = shared.logP;
+    state.supercell = shared.supercell;
+    state.activeStoryId = null;
+    syncConditionInputs();
+    renderStoriesActiveState();
+    return true;
+  };
+  if (!applySharedHash()) {
+    state.staged.set('H', 2);
+    state.staged.set('O', 1);
+  }
+  window.addEventListener('hashchange', () => {
+    if (applySharedHash()) {
+      updateConditionReadout();
+      renderCrucible();
+      applyFilter();
+      compute();
+    }
+  });
+  updateConditionReadout();
   renderCrucible();
   applyFilter();
   compute();

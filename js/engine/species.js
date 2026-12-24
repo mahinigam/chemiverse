@@ -8,6 +8,9 @@
 import { TENSOR_BY_SYMBOL, ELEMENTS_TENSOR } from '../../data/elements_tensor.js';
 import { formatFormula, molarMass } from './formula.js';
 import { ionicRadius, isMetal, isNobleGas } from './physics/electronicConfig.js';
+import { phaseAt } from './physics/quantumNuance.js';
+
+export { phaseAt };
 
 export const DIATOMIC = new Set([1, 7, 8, 9, 17, 35, 53]);
 export const NOBLE = new Set([2, 10, 18, 36, 54, 86, 118]);
@@ -18,16 +21,6 @@ export const POLYATOMIC_RADII = {
   'SO4': 2.30, 'PO4': 2.38, 'ClO3': 2.00, 'ClO4': 2.41, 'MnO4': 2.40,
   'CrO4': 2.40, 'Cr2O7': 2.95, 'HCO3': 2.07, 'HSO4': 2.30,
 };
-
-export function phaseAt(tensor, T) {
-  const mp = tensor.meltingPointK;
-  const bp = tensor.boilingPointK;
-  if (mp == null) return tensor.stpPhase || 'solid';
-  if (T < mp) return 'solid';
-  if (bp != null && T >= bp) return 'gas';
-  if (tensor.stpPhase === 'gas' && bp == null) return 'gas';
-  return 'liquid';
-}
 
 export function speciesColor(tensor) {
   return tensor?.color || '#c7d2fe';
@@ -91,7 +84,7 @@ export function binarySpecies(A, B, qA, qB, T = 298.15, kindHint = null) {
   }
   const phase = (kind === 'ionic' || kind === 'network')
     ? 'solid'
-    : estimateMolecularPhase([A, B], x + y, T);
+    : estimateMolecularPhase([A, B], x + y, T, atomCounts);
   return {
     id: `${A.symbol}${x}${B.symbol}${y}`,
     formula,
@@ -127,6 +120,8 @@ export function polyatomicSpecies(cation, qCat, anion, T = 298.15) {
   const formula = isAcid
     ? acidFormula(atomCounts)
     : `${cation.symbol}${nCat === 1 ? '' : nCat}${nAn === 1 ? anion.formula : `(${anion.formula})${nAn}`}`;
+  const allTensors = Object.keys(atomCounts).map(z => ELEMENTS_TENSOR[Number(z) - 1]).filter(Boolean);
+  const totalAtoms = Object.values(atomCounts).reduce((a, b) => a + b, 0);
   return {
     id: `${cation.symbol}${nCat}${anion.formula}${nAn}`,
     formula,
@@ -134,9 +129,12 @@ export function polyatomicSpecies(cation, qCat, anion, T = 298.15) {
     atomCounts,
     charge: 0,
     kind: isAcid ? 'covalent' : 'ionic-polyatomic',
-    phase: isAcid ? 'liquid' : 'solid',
+    phase: isAcid ? estimateMolecularPhase(allTensors, totalAtoms, T, atomCounts) : 'solid',
     lattice: isAcid ? null : 'ionic',
-    ions: [{ Z: cation.Z, q: qCat, n: nCat }, { poly: anion.formula, q: qAn, n: nAn }],
+    ions: [
+      { Z: cation.Z, q: qCat, n: nCat },
+      { poly: anion.formula, q: qAn, n: nAn, atomCounts: { ...anion.atomCounts } },
+    ],
     tensors: [cation],
     atoms: [],
     bonds: [],
@@ -163,23 +161,100 @@ function acidFormula(atomCounts) {
   return out || 'H2O';
 }
 
-function estimateMolecularPhase(tensors, nAtoms, T) {
-  // Small covalent molecules are gases or liquids at ambient conditions.
-  const mp = Math.max(...tensors.map(t => t.meltingPointK ?? 0));
-  if (mp && T < mp) return 'solid';
-  if (nAtoms <= 3) return 'gas';
-  return T < 273.15 ? 'liquid' : 'gas';
+const POLYMERIC_CENTER = new Set([5, 14, 32, 33, 51, 52]);
+
+export function estimateMolecularPhase(tensors, nAtoms, T, atomCounts = null) {
+  const counts = atomCounts || {};
+  const zs = Object.keys(counts).map(Number);
+  const M = zs.length
+    ? molarMass(counts)
+    : tensors.reduce((s, t) => s + (t?.mass || 20), 0);
+
+  if (counts[1] === 2 && counts[8] === 1 && zs.length === 2) {
+    if (T < 273.15) return 'solid';
+    if (T < 373.15) return 'liquid';
+    return 'gas';
+  }
+
+  if (!counts[1] && zs.some(z => POLYMERIC_CENTER.has(z)) && (counts[8] || counts[7] || counts[16])) {
+    if (T < 1500) return 'solid';
+    if (T < 2500) return 'liquid';
+    return 'gas';
+  }
+
+  if (tensors.some(isNobleGas)) {
+    const tb = 280 + 0.65 * M;
+    return T < tb ? 'solid' : 'gas';
+  }
+
+  const nH = counts[1] || 0;
+  const nO = counts[8] || 0;
+  const nN = counts[7] || 0;
+  const nC = counts[6] || 0;
+  if (counts[15] && nH >= 1 && nO >= 3) {
+    if (T < 315.5) return 'solid';
+    if (T < 431) return 'liquid';
+    return 'gas';
+  }
+  if ((nH >= 1 && nO >= 2) || (nN >= 2 && nH >= 4) || (nC >= 1 && nO >= 1 && nH >= 4)) {
+    const tm = 220;
+    const tb = 350 + Math.max(0, M - 60) * 1.8;
+    if (T < tm) return 'solid';
+    if (T < tb) return 'liquid';
+    return 'gas';
+  }
+
+  if (tensors.some(isMetal)) {
+    const nF = counts[9] || 0;
+    if (nF >= 4 && zs.length === 2) {
+      const tb = 160 + 0.45 * M;
+      if (M > 320 && T < tb) return 'solid';
+      if (T < tb * 0.85) return 'solid';
+      return T < tb ? 'liquid' : 'gas';
+    }
+    const tm = 220 + 0.4 * M;
+    const tb = 360 + 0.6 * M;
+    if (T < tm) return 'solid';
+    if (T < tb) return 'liquid';
+    return 'gas';
+  }
+
+  const heavyHalides = (counts[17] || 0) + (counts[35] || 0) + (counts[53] || 0);
+  const tb = (counts[9] >= 4)
+    ? 120 + 0.55 * M
+    : (heavyHalides >= 3)
+      ? 180 + 0.9 * M
+      : 110 + 0.85 * M + (nH && (counts[9] || nN) ? 80 : 0);
+  const tm = 0.62 * tb;
+  if (T < tm) return 'solid';
+  if (T < tb) return 'liquid';
+  return 'gas';
+}
+
+export function speciesPhaseAt(sp, T) {
+  if (!sp) return 'solid';
+  if (sp.kind === 'element') {
+    const t = sp.tensors?.[0] || tensorsOf(sp)[0];
+    return t ? phaseAt(t, T) : (sp.phase || 'solid');
+  }
+  if (sp.kind === 'covalent') {
+    const ts = Object.keys(sp.atomCounts || {}).map(z => ELEMENTS_TENSOR[Number(z) - 1]).filter(Boolean);
+    const nAtoms = Object.values(sp.atomCounts || {}).reduce((a, b) => a + b, 0);
+    return estimateMolecularPhase(ts.length ? ts : (sp.tensors || []), nAtoms, T, sp.atomCounts);
+  }
+  return sp.phase || 'solid';
 }
 
 function guessIonicLattice(A, B, qA, qB) {
   const rA = ionicRadius(A, qA);
   const rB = ionicRadius(B, qB);
   const ratio = Math.min(rA, rB) / Math.max(rA, rB);
-  if (Math.abs(qA) === Math.abs(qB) && Math.abs(qA) === 1) {
+  const aQ = Math.abs(qA), bQ = Math.abs(qB);
+  if (aQ === 1 && bQ === 1) {
     return ratio > 0.73 ? 'CsCl' : 'NaCl';
   }
-  if (Math.abs(qA) === 2 && Math.abs(qB) === 2) return 'fluorite';
-  if (Math.abs(qA) === 1 && Math.abs(qB) === 2) return 'fluorite';
+  if (aQ === 2 && bQ === 2) return 'NaCl';
+  if ((aQ === 1 && bQ === 2) || (aQ === 2 && bQ === 1)) return 'fluorite';
   return 'NaCl';
 }
 

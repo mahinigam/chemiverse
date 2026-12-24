@@ -67,9 +67,20 @@ export function react(input = {}) {
   const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const T = input.T ?? 298.15;
   const P = input.P ?? 1;
+  if (!Number.isFinite(T) || T <= 0) {
+    throw new Error(`Temperature T must be a positive finite number (got ${T}).`);
+  }
+  if (!Number.isFinite(P) || P <= 0) {
+    throw new Error(`Pressure P must be a positive finite number (got ${P}).`);
+  }
   const raw = input.elements || input.symbols || [];
   const entries = raw.map(normalizeEntry).filter(Boolean);
   if (!entries.length) throw new Error('Stage at least one element or compound.');
+  for (const e of entries) {
+    if (!Number.isFinite(e.moles) || e.moles <= 0) {
+      throw new Error(`Moles must be a positive finite number for ${e.symbol || e.formula} (got ${e.moles}).`);
+    }
+  }
 
   // ---- 1. Derived tensors -------------------------------------------------
   const reactantSpecies = [];
@@ -82,15 +93,16 @@ export function react(input = {}) {
       tensorMap.set(t.Z, t);
       reactantSpecies.push({ species: finalizeSpecies(elementSpecies(t, T)), moles: e.moles });
     } else {
-      const parsed = parseFormula(e.formula);
+      const rawFormula = e.formula.trim().replace(/\s*·\s*/g, '·');
+      const parsed = parseFormula(rawFormula);
       const zs = Object.keys(parsed.atomCounts).map(Number);
       for (const z of zs) {
         if (!tensorMap.has(z)) tensorMap.set(z, deriveTensor(ELEMENTS_TENSOR[z - 1]));
       }
       const sp = finalizeSpecies({
-        id: `input:${parsed.formula}`,
-        formula: parsed.formula,
-        name: parsed.formula,
+        id: `input:${rawFormula}`,
+        formula: rawFormula,
+        name: rawFormula,
         atomCounts: parsed.atomCounts,
         charge: parsed.charge,
         kind: zs.length === 1 ? 'element' : 'compound',
@@ -113,101 +125,161 @@ export function react(input = {}) {
       reactantAtoms[z] = (reactantAtoms[z] || 0) + n * moles;
     }
   }
+  const totalReactantAtoms = Object.values(reactantAtoms).reduce((a, b) => a + b, 0);
+  const amtEps = Math.max(1e-15, totalReactantAtoms * 1e-12);
 
   // ---- 3. Candidate generation + Gibbs minimisation -----------------------
   const { candidates, excluded } = generateCandidates(tensors, { T, P });
+
+  // Match compound reactants against generated candidates (same atomCounts) so
+  // formulas like Ca(OH)2 or (NH4)2SO4 get canonical phase/thermo metadata.
+  for (const r of reactantSpecies) {
+    if (r.species.kind === 'element') continue;
+    const matches = candidates.filter(c => c.kind !== 'element' && sameAtomCounts(c.atomCounts, r.species.atomCounts));
+    if (matches.length) {
+      const exact = matches.find(c => c.formula === r.species.formula);
+      const best = exact || matches.reduce((a, b) => ((b.thermo?.deltaG ?? 0) < (a.thermo?.deltaG ?? 0) ? b : a));
+      r.species.formula = best.formula;
+      r.species.name = best.name || best.formula;
+      r.species.kind = best.kind;
+      r.species.phase = best.phase;
+      r.species.lattice = best.lattice;
+      r.species.ions = best.ions;
+      r.species.polyatomic = best.polyatomic;
+      r.species.polyatomicCation = best.polyatomicCation;
+      r.species.oxideSites = best.oxideSites;
+      if (best.thermo) r.species.thermo = best.thermo;
+    }
+  }
+
   const lp = minimizeProducts(reactantAtoms, candidates, T);
 
   const productAmounts = [];
   lp.vars.forEach((sp, i) => {
     const amt = lp.amounts[i];
-    if (amt > 1e-6) productAmounts.push({ sp, moles: amt });
+    if (amt > amtEps) productAmounts.push({ sp, moles: amt });
   });
 
-  // Leftover elemental standard states.
-  const leftoverAmounts = [];
-  for (const [z, atoms] of Object.entries(lp.leftover)) {
-    if (atoms <= 1e-6) continue;
-    const t = tensorMap.get(Number(z));
-    if (!t) continue;
-    const el = finalizeSpecies(elementSpecies(t, T));
-    const per = Object.values(el.atomCounts)[0];
-    leftoverAmounts.push({ sp: el, moles: atoms / per, leftover: true });
-  }
-
-  const products = [...productAmounts, ...leftoverAmounts];
-
-  // ---- 4. Balanced equation ----------------------------------------------
-  const allAmounts = [
-    ...reactantSpecies.map(r => r.moles),
-    ...productAmounts.map(p => p.moles),
-    ...leftoverAmounts.map(p => p.moles),
-  ];
-  const ints = integerize(allAmounts);
-  const reactantCoeffs = ints.slice(0, reactantSpecies.length).map(Number);
-  const firstAmount = reactantSpecies[0]?.moles || 1;
-  const scale = reactantCoeffs[0] > 0 ? reactantCoeffs[0] / firstAmount : 1;
-
-  // The conventional equation shows only the portion actually consumed.
-  // Excess elemental reactant is reported in the product list as "leftover"
-  // rather than being written into the equation as a spectator.
+  // Track leftover atoms against elemental reactants first; any leftover atoms
+  // not attributable to elemental reactants are decomposition products (e.g. N2, S8)
+  // from compound reactants and belong on the RHS of the balanced equation.
+  const remainingLeftoverAtoms = { ...lp.leftover };
+  const elementalLeftoverAtoms = {};
   const consumedReactants = reactantSpecies.map((r) => {
     let consumed = r.moles;
     if (r.species.kind === 'element') {
       const z = Number(Object.keys(r.species.atomCounts)[0]);
-      const leftAtoms = lp.leftover[z] || 0;
+      const leftAtoms = remainingLeftoverAtoms[z] || 0;
       const per = r.species.atomCounts[z] || 1;
-      consumed = Math.max(0, consumed - leftAtoms / per);
+      const usedAsLeftover = Math.min(consumed * per, leftAtoms);
+      remainingLeftoverAtoms[z] = Math.max(0, leftAtoms - usedAsLeftover);
+      elementalLeftoverAtoms[z] = (elementalLeftoverAtoms[z] || 0) + usedAsLeftover;
+      consumed = Math.max(0, consumed - usedAsLeftover / per);
+      if (consumed * per <= amtEps) consumed = 0;
     }
     return consumed;
   });
-  const displayInts = integerize([
-    ...consumedReactants,
-    ...productAmounts.map(p => p.moles),
-  ]).map(Number);
+
+  for (const [zStr, atoms] of Object.entries(remainingLeftoverAtoms)) {
+    if (atoms <= amtEps) continue;
+    const z = Number(zStr);
+    const t = tensorMap.get(z);
+    if (!t) continue;
+    const el = finalizeSpecies(elementSpecies(t, T));
+    el.thermo = estimateSpeciesThermo(el, T, P);
+    const per = Object.values(el.atomCounts)[0];
+    productAmounts.push({ sp: el, moles: atoms / per });
+  }
+  productAmounts.sort((a, b) => a.sp.formula.localeCompare(b.sp.formula));
+
+  // Leftover elemental standard states (only excess from elemental reactants).
+  const leftoverAmounts = [];
+  for (const [zStr, atoms] of Object.entries(elementalLeftoverAtoms)) {
+    if (atoms <= amtEps) continue;
+    const z = Number(zStr);
+    const t = tensorMap.get(z);
+    if (!t) continue;
+    const el = finalizeSpecies(elementSpecies(t, T));
+    const per = Object.values(el.atomCounts)[0];
+    leftoverAmounts.push({ sp: el, moles: atoms / per, leftover: true, _z: z });
+  }
+  leftoverAmounts.sort((a, b) => a._z - b._z);
+
+  // ---- 4. Thermochemistry pre-check (Second Law / identity guard) --------
+  let rawDeltaH = 0, rawDeltaS = 0, rawDeltaG = 0;
+  for (const { sp, moles } of productAmounts) {
+    const th = sp.thermo || estimateSpeciesThermo(sp, T, P);
+    rawDeltaH += moles * th.deltaH;
+    rawDeltaS += moles * th.deltaS;
+    rawDeltaG += moles * th.deltaG;
+  }
+  for (const { sp, moles } of leftoverAmounts) {
+    const th = sp.thermo || estimateSpeciesThermo(sp, T, P);
+    rawDeltaH += moles * th.deltaH;
+    rawDeltaS += moles * th.deltaS;
+    rawDeltaG += moles * th.deltaG;
+  }
+  for (const { species, moles } of reactantSpecies) {
+    const th = species.thermo || { deltaH: 0, deltaS: 0, deltaG: 0 };
+    rawDeltaH -= moles * th.deltaH;
+    rawDeltaS -= moles * th.deltaS;
+    rawDeltaG -= moles * th.deltaG;
+  }
+
+  const hasMetastable = productAmounts.some(p => p.sp.metastable);
+  const isIdentity = !hasMetastable
+    && Math.abs(rawDeltaG) <= 1e-6
+    && leftoverAmounts.length === 0
+    && productAmounts.length === reactantSpecies.length
+    && productAmounts.every((p) => reactantSpecies.some(
+      r => r.species.formula === p.sp.formula && Math.abs(r.moles - p.moles) <= amtEps * 10
+    ));
+  const blockedBySecondLaw = !hasMetastable && (rawDeltaG > 1e-6 || isIdentity);
+
+  const activeProducts = blockedBySecondLaw ? [] : productAmounts;
+  const activeLeftovers = blockedBySecondLaw
+    ? reactantSpecies.map(r => ({ sp: r.species, moles: r.moles, leftover: true }))
+    : leftoverAmounts;
+  const products = [...activeProducts, ...activeLeftovers];
+
+  // ---- 5. Balanced equation & scaled thermochemistry ---------------------
+  const displayInts = activeProducts.length > 0
+    ? integerize([...consumedReactants, ...activeProducts.map(p => p.moles)]).map(Number)
+    : [];
   const displayReactantCoeffs = displayInts.slice(0, reactantSpecies.length);
   const displayProductCoeffs = displayInts.slice(reactantSpecies.length);
+  const scale = (activeProducts.length > 0 && displayProductCoeffs[0] > 0)
+    ? (displayProductCoeffs[0] / activeProducts[0].moles)
+    : 1;
 
   const equationParts = [];
-  reactantSpecies.forEach((r, i) => {
-    if (displayReactantCoeffs[i] <= 0) return;
-    equationParts.push({ side: 'reactant', sp: r.species, coeff: displayReactantCoeffs[i], phase: r.species.phase, formula: r.species.formula, name: r.species.name });
-  });
-  productAmounts.forEach((p, i) => {
-    if (displayProductCoeffs[i] <= 0) return;
-    equationParts.push({ side: 'product', sp: p.sp, coeff: displayProductCoeffs[i], phase: p.sp.phase, formula: p.sp.formula, name: compoundName(p.sp) });
-  });
+  if (activeProducts.length > 0) {
+    reactantSpecies.forEach((r, i) => {
+      if (displayReactantCoeffs[i] <= 0) return;
+      equationParts.push({ side: 'reactant', sp: r.species, coeff: displayReactantCoeffs[i], phase: r.species.phase, formula: r.species.formula, name: r.species.name });
+    });
+    activeProducts.forEach((p, i) => {
+      if (displayProductCoeffs[i] <= 0) return;
+      equationParts.push({ side: 'product', sp: p.sp, coeff: displayProductCoeffs[i], phase: p.sp.phase, formula: p.sp.formula, name: compoundName(p.sp) });
+    });
+  }
 
   const equation = formatEquation(equationParts);
   const equationHTML = formatEquation(equationParts, true);
 
-  // ---- 5. Thermochemistry -------------------------------------------------
-  let deltaH = 0, deltaS = 0, deltaG = 0;
-  for (const { sp, moles } of productAmounts) {
-    const th = sp.thermo || estimateSpeciesThermo(sp, T, P);
-    deltaH += moles * th.deltaH;
-    deltaS += moles * th.deltaS;
-    deltaG += moles * th.deltaG;
-  }
-  for (const { sp, moles } of leftoverAmounts) {
-    const th = sp.thermo || estimateSpeciesThermo(sp, T, P);
-    deltaH += moles * th.deltaH;
-    deltaS += moles * th.deltaS;
-    deltaG += moles * th.deltaG;
-  }
-  for (const { species, moles } of reactantSpecies) {
-    const th = species.thermo || { deltaH: 0, deltaS: 0, deltaG: 0 };
-    deltaH -= moles * th.deltaH;
-    deltaS -= moles * th.deltaS;
-    deltaG -= moles * th.deltaG;
-  }
-  deltaH *= scale; deltaS *= scale; deltaG *= scale;
-  const K = deltaG === 0 ? 1 : Math.exp(-deltaG * 1000 / (R * T));
+  const stagedDeltaH = blockedBySecondLaw ? 0 : rawDeltaH;
+  const stagedDeltaS = blockedBySecondLaw ? 0 : rawDeltaS;
+  const stagedDeltaG = blockedBySecondLaw ? 0 : rawDeltaG;
+  const deltaH = stagedDeltaH * scale;
+  const deltaS = stagedDeltaS * scale;
+  const deltaG = stagedDeltaG * scale;
+  const kExp = Math.max(-709, Math.min(709, -deltaG * 1000 / (R * T)));
+  const K = deltaG === 0 ? 1 : Math.exp(kExp);
 
   // ---- 6. Primary product & bonding --------------------------------------
-  const ranked = productAmounts
+  const ranked = activeProducts
     .map(p => ({ ...p, score: p.moles * Object.values(p.sp.atomCounts).reduce((a, b) => a + b, 0) }))
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => (b.score - a.score) || a.sp.formula.localeCompare(b.sp.formula));
   const singleElement = reactantSpecies.length === 1 && reactantSpecies[0].species.kind === 'element';
   const primary = ranked[0]?.sp || (singleElement ? reactantSpecies[0].species : null);
 
@@ -256,10 +328,12 @@ export function react(input = {}) {
   };
 
   if (primary?.kind === 'alloy') {
-    telemetry.alloy = alloyReport(primary.tensors, Object.values(primary.atomCounts).map(n => n / Object.values(primary.atomCounts).reduce((a, b) => a + b, 0)));
+    const totalAtoms = Object.values(primary.atomCounts).reduce((a, b) => a + b, 0) || 1;
+    const fractions = primary.tensors.map(t => (primary.atomCounts[t.Z] || 0) / totalAtoms);
+    telemetry.alloy = alloyReport(primary.tensors, fractions);
   }
 
-  const inert = productAmounts.length === 0;
+  const inert = activeProducts.length === 0;
   const inertInts = integerize(reactantSpecies.map(r => r.moles)).map(Number);
   const displayEquation = inert
     ? `${reactantSpecies.map((r, i) => `${inertInts[i] === 1 ? '' : inertInts[i]}${r.species.formula}`).join(' + ')} → no reaction`
@@ -311,6 +385,9 @@ export function react(input = {}) {
       deltaH,
       deltaS,
       deltaG,
+      stagedDeltaH,
+      stagedDeltaS,
+      stagedDeltaG,
       spontaneous: deltaG < 0,
       equilibriumConstant: K,
       temperature: T,
@@ -330,6 +407,12 @@ export function react(input = {}) {
         formula: c.formula,
         kind: c.kind,
         phase: c.phase,
+        lattice: c.lattice,
+        atomCounts: c.atomCounts,
+        ions: c.ions,
+        polyatomic: c.polyatomic,
+        polyatomicCation: c.polyatomicCation,
+        oxideSites: c.oxideSites,
         deltaG: c.thermo?.deltaG ?? null,
         estimated: c.thermo?.estimated ?? false,
         metastable: !!c.metastable,
@@ -338,14 +421,55 @@ export function react(input = {}) {
   };
 }
 
+export function previewCandidateGeometry(candidate, supercell = 2) {
+  if (!candidate) return null;
+  try {
+    let atomCounts = candidate.atomCounts;
+    let charge = candidate.charge || 0;
+    if (!atomCounts || !Object.keys(atomCounts).length) {
+      const parsed = parseFormula(candidate.formula);
+      atomCounts = parsed.atomCounts;
+      charge = parsed.charge || 0;
+    }
+    const zs = Object.keys(atomCounts).map(Number);
+    const kind = candidate.kind || (zs.length === 1 ? 'element' : 'covalent');
+    const tensors = zs.map(z => deriveTensor(ELEMENTS_TENSOR[z - 1]));
+    if (kind === 'alloy') {
+      tensors.sort((a, b) => a.symbol.localeCompare(b.symbol));
+    }
+    const sp = finalizeSpecies({
+      id: `preview:${candidate.formula}`,
+      formula: candidate.formula,
+      name: candidate.name || candidate.formula,
+      atomCounts,
+      charge,
+      kind,
+      phase: candidate.phase || 'solid',
+      lattice: candidate.lattice,
+      ions: candidate.ions,
+      polyatomic: candidate.polyatomic,
+      polyatomicCation: candidate.polyatomicCation,
+      oxideSites: candidate.oxideSites,
+      tensors,
+      atoms: [],
+      bonds: [],
+      color: speciesColor(tensors[0]),
+    });
+    const geom = geometryFor(sp, tensors, supercell);
+    return geom?.atoms?.length ? geom : null;
+  } catch {
+    return null;
+  }
+}
+
 function normalizeEntry(e) {
   if (typeof e === 'string') {
     if (TENSOR_BY_SYMBOL[e]) return { symbol: e, moles: 1 };
     return { formula: e, moles: 1 };
   }
   if (!e) return null;
-  if (e.symbol) return { symbol: e.symbol, moles: e.moles ?? 1 };
-  if (e.formula) return { formula: e.formula, moles: e.moles ?? 1 };
+  if (e.symbol) return { symbol: e.symbol, moles: e.moles === undefined ? 1 : Number(e.moles) };
+  if (e.formula) return { formula: e.formula, moles: e.moles === undefined ? 1 : Number(e.moles) };
   return null;
 }
 
@@ -367,7 +491,7 @@ function geometryFor(sp, tensors, supercell) {
       // Molecular elements (H₂, N₂, O₂, halogens, P₄…) have no lattice.
       return solveGeometry(sp);
     }
-    if (sp.kind === 'alloy' || sp.kind === 'ionic' || sp.kind === 'ionic-polyatomic' || sp.kind === 'network') {
+    if (sp.kind === 'alloy' || sp.kind === 'ionic' || sp.kind === 'ionic-polyatomic' || sp.kind === 'network' || sp.kind === 'ternary-oxide') {
       const cr = crystalFor(sp, tensors, supercell);
       if (cr) return cr;
     }
@@ -400,6 +524,14 @@ function compoundName(sp) {
   }
   if (sp.kind === 'element') return ELEMENTS_TENSOR[Number(Object.keys(sp.atomCounts)[0]) - 1]?.name || sp.formula;
   return sp.formula;
+}
+
+function sameAtomCounts(a, b) {
+  if (!a || !b) return false;
+  const ka = Object.keys(a).filter(k => a[k] > 0);
+  const kb = Object.keys(b).filter(k => b[k] > 0);
+  if (ka.length !== kb.length) return false;
+  return ka.every(k => Math.abs((a[k] || 0) - (b[k] || 0)) < 1e-9);
 }
 
 export { toRational };

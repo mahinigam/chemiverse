@@ -108,9 +108,9 @@ export function formationData(formula, phase) {
   const phaseKey = phase ? `${formula}(${phase === 'solid' ? 's' : phase === 'liquid' ? 'l' : phase === 'gas' ? 'g' : 'aq'})` : null;
   if (phaseKey && THERMO_FORMATION[phaseKey]) return THERMO_FORMATION[phaseKey];
   if (THERMO_FORMATION[formula]) return THERMO_FORMATION[formula];
-  const prefix = `${formula}(`;
-  for (const key of Object.keys(THERMO_FORMATION)) {
-    if (key.startsWith(prefix)) return THERMO_FORMATION[key];
+  for (const sfx of ['s', 'l', 'g', 'aq']) {
+    const key = `${formula}(${sfx})`;
+    if (THERMO_FORMATION[key]) return THERMO_FORMATION[key];
   }
   return null;
 }

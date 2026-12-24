@@ -397,10 +397,11 @@ const RADII_OVERRIDE = {
 
 // Atomization enthalpy per mole of ATOMS (kJ/mol of atoms) and standard molar
 // entropy of the standard state (J/mol·K) — canonical values for key elements.
+// Ca(cr) = 41.59 (NIST-JANAF / CODATA) and α-Fe(cr) = 27.32 (NIST-JANAF) at 298.15 K, 1 bar.
 const ATOM_OVERRIDE = { 1: 218, 6: 717, 7: 472.7, 8: 249.2, 9: 79.4, 16: 277, 17: 121.3, 35: 111.9, 53: 106.8 };
 const ENTROPY_OVERRIDE = {
   1: 130.7, 2: 126.2, 6: 5.74, 7: 191.6, 8: 205.2, 9: 202.8, 10: 146.3,
-  16: 32.1, 17: 223.1, 18: 154.8, 35: 152.2, 36: 164.1, 53: 116.1, 54: 169.7,
+  16: 32.1, 17: 223.1, 18: 154.8, 20: 41.59, 26: 27.32, 35: 152.2, 36: 164.1, 53: 116.1, 54: 169.7,
   86: 176.2,
 };
 

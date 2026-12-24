@@ -1,37 +1,44 @@
 /**
- * KINETIC MONOCHROME OS — Pluggable Living ASCII Engine
+ * RISOGRAPH PRESS — Living Orbital Disc & Stipple Substrate Engine
  * Framework-agnostic. Reads active CSS mood tokens dynamically.
+ * Preserves the exact state API: 'idle' | 'thinking' | 'surge' | 'error'.
  */
 export class LivingField {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.behavior = options.behavior || 'quantumWavefield';
-    this.cellW = options.cellW || 10;
-    this.cellH = options.cellH || 15;
     this.intensity = options.intensity ?? 1.0;
 
     this.state = 'idle'; // 'idle' | 'thinking' | 'surge' | 'error'
     this.time = 0;
     this.speed = 1;
     this.targetSpeed = 1;
+    this.pulseRadius = 0;
+    this.pulseAlpha = 0;
     this.mouse = { x: -999, y: -999, nx: 0, ny: 0 };
     this.palette = {};
+    this.discs = [];
+    this.marks = [];
     this.raf = null;
 
     this.syncPalette();
     this.resize();
+    this._seedElements();
 
     this.moodObserver = new MutationObserver(() => this.syncPalette());
     this.moodObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mood'] });
 
-    this._onResize = () => this.resize();
+    this._onResize = () => {
+      this.resize();
+      this._seedElements();
+    };
     this._onMove = (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      this.mouse.x = (e.clientX - rect.left) / this.cellW;
-      this.mouse.y = (e.clientY - rect.top) / this.cellH;
-      this.mouse.nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-      this.mouse.ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      this.mouse.x = e.clientX - rect.left;
+      this.mouse.y = e.clientY - rect.top;
+      this.mouse.nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+      this.mouse.ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
     };
 
     window.addEventListener('resize', this._onResize);
@@ -42,22 +49,30 @@ export class LivingField {
     const s = getComputedStyle(document.documentElement);
     const get = (v, fb) => s.getPropertyValue(v).trim() || fb;
     this.palette = {
-      bg:     get('--canvas-bg', '#121417'),
-      c1:     get('--ascii-1', '#232830'),
-      c2:     get('--ascii-2', '#3F4754'),
-      c3:     get('--ascii-3', '#727E91'),
-      c4:     get('--ascii-4', '#D4DCE8'),
-      accent: get('--accent-primary', '#E2A459'),
-      err:    get('--state-err', '#DF6464'),
+      bg:     get('--canvas-bg', '#E9C9A9'),
+      edge:   get('--canvas-edge', '#DFBA96'),
+      ink:    get('--ink-primary', '#28194E'),
+      accent: get('--accent-primary', '#DF7D53'),
+      mauve:  get('--accent-mauve', '#A86457'),
+      cream:  get('--surface-elevated', '#F6E2CC'),
+      err:    get('--state-err', '#A32737'),
     };
   }
 
-  setBehavior(behavior) { this.behavior = behavior; }
+  setBehavior(behavior) {
+    this.behavior = behavior || 'quantumWavefield';
+    this._seedElements();
+  }
 
   setState(nextState) {
+    const prev = this.state;
     this.state = nextState;
-    const speeds = { idle: 1.0, thinking: 2.2, surge: 3.2, error: 2.6 };
+    const speeds = { idle: 1.0, thinking: 2.3, surge: 2.8, error: 1.8 };
     this.targetSpeed = speeds[nextState] ?? 1.0;
+    if (nextState === 'surge' && prev !== 'surge') {
+      this.pulseRadius = 12;
+      this.pulseAlpha = 0.55;
+    }
   }
 
   resize() {
@@ -69,172 +84,237 @@ export class LivingField {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.w = w;
     this.h = h;
-    this.cols = Math.ceil(w / this.cellW);
-    this.rows = Math.ceil(h / this.cellH);
   }
 
-  static BEHAVIORS = {
-    // Domain-tailored Chemiverse orbital wavefunction & nodal contour field.
-    // Nodal shells breathe outward from the nucleus; angular lobes phase-shift
-    // against them so crests read as orbital interference rather than noise.
-    quantumWavefield(x, y, ctx) {
-      const { t, cols, rows, mx, my, state } = ctx;
-      const cx = cols * 0.5 + mx * 4.2;
-      const cy = rows * 0.46 + my * 2.4;
-      const dx = (x - cx) * 0.66;
-      const dy = y - cy;
-      const r = Math.hypot(dx, dy);
-      const theta = Math.atan2(dy, dx);
-      const swirl = state === 'thinking' ? t * 1.9
-        : state === 'surge' ? -t * 1.5
-        : state === 'error' ? t * 2.3
-        : t * 0.48;
-      const shell = Math.sin(r * 0.52 - swirl + Math.cos(theta * 2 + t * 0.35) * 1.35);
-      const lobe = Math.cos(theta * 3 + r * 0.14 - t * 0.22);
-      const psi = shell * 0.82 + lobe * 0.18;
+  _rand(seed) {
+    const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  }
 
-      if (psi > 0.92) return { ch: state === 'surge' ? '*' : '+', level: 4 };
-      if (psi > 0.78) return { ch: (x + y) % 2 ? '/' : '\\', level: 3 };
-      if (psi > 0.60 && (x + y) % 3 === 0) return { ch: '·', level: 2 };
-      if (psi > 0.42 && (x * y) % 5 === 0) return { ch: '.', level: 1 };
-      if (Math.sin(x * 19.3 + y * 43.7) > 0.996) {
-        return { ch: Math.sin(t * 2.5 + x) > 0 ? '`' : '.', level: 1 };
-      }
-      return null;
-    },
+  _seedElements() {
+    const w = this.w || 1440;
+    const h = this.h || 900;
+    const discCount = Math.max(8, Math.min(18, Math.floor((w * h) / 95000)));
+    this.discs = [];
 
-    // Crystal-plane lattice: sparse nodes and cleavage traces.
-    lattice(x, y, ctx) {
-      const { t } = ctx;
-      const gx = (x + 3) % 7;
-      const gy = (y + 2) % 5;
-      const drift = Math.sin(t * 0.45 + y * 0.22 + x * 0.08);
-      if (gx === 0 && gy === 2) return { ch: '+', level: 3 };
-      if (gy === 0 && gx === 3) return { ch: '·', level: 1 };
-      if (drift > 0.93 && (x + y) % 2 === 0) return { ch: '/', level: 2 };
-      if (drift < -0.95 && (x + y) % 3 === 0) return { ch: '\\', level: 2 };
-      return null;
-    },
-
-    topography(x, y, ctx) {
-      const { t, mx, my } = ctx;
-      const nx = x * 0.08 + mx * 0.4;
-      const ny = y * 0.12 + my * 0.4;
-      const v = Math.sin(nx + Math.cos(ny + t * 0.7)) + Math.cos(nx * 0.6 - ny * 0.8 + t * 0.4);
-      const band = Math.abs((v * 2.4) % 1);
-      if (band < 0.09) return { ch: '=', level: 4 };
-      if (band < 0.18) return { ch: '~', level: 3 };
-      if (band < 0.25 && (x + y) % 2 === 0) return { ch: '.', level: 2 };
-      return null;
-    },
-
-    orbital(x, y, ctx) {
-      const { t, cols, rows, mx, my } = ctx;
-      const dx = (x - cols * 0.5 + mx * 4) * 0.65;
-      const dy = y - rows * 0.52 + my * 2.5;
-      const dist = Math.hypot(dx, dy);
-      const r1 = Math.min(cols, rows) * 0.22;
-      const r2 = r1 * 1.85;
-      const pulse = Math.sin(t * 1.5 + dist * 0.2) * 0.8;
-      if (dist > r1 + pulse && dist < r2 + pulse) {
-        const glyphs = ['w', 'm', 'M', '/', '\\', '#'];
-        const idx = Math.abs(Math.floor(x + y + t * 3)) % glyphs.length;
-        return { ch: glyphs[idx], level: dist > (r1 + r2) * 0.5 ? 3 : 2 };
-      }
-      if (dist >= r2 && dist < r2 * 1.18 && (x + y) % 3 === 0) {
-        return { ch: '/', level: 2 };
-      }
-      if (Math.sin(x * 12.98 + y * 78.23) > 0.992) {
-        return { ch: Math.sin(t * 3 + x) > 0 ? '.' : '`', level: 2 };
-      }
-      return null;
-    },
-
-    constellation(x, y, ctx) {
-      const { t, cols, rows, state } = ctx;
-      const dx = (x - cols * 0.5) * 0.65;
-      const dy = y - rows * 0.5;
-      const dist = Math.hypot(dx, dy);
-      const angle = Math.atan2(dy, dx);
-      const swirl = state === 'thinking' ? t * 2.4 : t * 0.7;
-      const wave = Math.sin(dist * 0.45 - swirl + Math.sin(angle * 3 + t) * 1.4);
-      if (wave > 0.86) return { ch: state === 'thinking' ? '*' : '+', level: 4 };
-      if (wave > 0.68) return { ch: (x + y) % 2 ? '/' : '\\', level: 3 };
-      if (wave > 0.48 && (x * y) % 3 === 0) return { ch: ':', level: 2 };
-      if (wave > 0.35 && (x + y) % 5 === 0) return { ch: '.', level: 1 };
-      return null;
-    },
-
-    currents(x, y, ctx) {
-      const { t } = ctx;
-      const stream = Math.sin(x * 0.14 - t * 2.6 + Math.sin(y * 0.25) * 2.2);
-      const grain = Math.sin(x * 37.1 + y * 19.7);
-      if (stream > 0.82 && grain > 0.1) return { ch: '/', level: 3 };
-      if (stream > 0.55 && grain > 0.55) return { ch: '-', level: 2 };
-      if (stream > 0.25 && grain > 0.82) return { ch: '.', level: 1 };
-      return null;
+    // Place discs primarily in the calm margins so they frame the periodic table
+    for (let i = 0; i < discCount; i++) {
+      const r1 = this._rand(i * 3.1 + 1);
+      const r2 = this._rand(i * 7.3 + 2);
+      const r3 = this._rand(i * 11.7 + 3);
+      const r4 = this._rand(i * 5.9 + 4);
+      const onLeft = i % 2 === 0;
+      const x = onLeft
+        ? w * (0.02 + r1 * 0.14)
+        : w * (0.84 + r1 * 0.14);
+      const y = h * (0.06 + r2 * 0.88);
+      this.discs.push({
+        x,
+        y,
+        baseX: x,
+        baseY: y,
+        r: 10 + r3 * 22,
+        tilt: (r4 - 0.5) * 0.7,
+        thickness: 3.5 + r3 * 5,
+        phase: r1 * Math.PI * 2,
+        speed: 0.4 + r2 * 0.65,
+        kind: i % 3 === 0 ? 'accent' : i % 3 === 1 ? 'mauve' : 'cream',
+        hollow: i % 5 === 0,
+      });
     }
-  };
+
+    // Fine registration crosshairs (+)
+    this.marks = [];
+    const markCount = Math.max(10, Math.min(24, Math.floor((w * h) / 72000)));
+    for (let i = 0; i < markCount; i++) {
+      this.marks.push({
+        x: this._rand(i * 9.7 + 41) * w,
+        y: this._rand(i * 4.3 + 19) * h,
+        size: 5 + this._rand(i * 2.1 + 7) * 7,
+        phase: this._rand(i * 6.2 + 3) * Math.PI * 2,
+      });
+    }
+  }
+
+  _drawDisc(d, ox, oy) {
+    const { ctx, palette } = this;
+    const x = d.x + ox;
+    const y = d.y + oy;
+    const ry = d.r * 0.58;
+    const inkColor = this.state === 'error' ? palette.err : palette.ink;
+    const faceColor = d.kind === 'accent'
+      ? palette.accent
+      : d.kind === 'mauve'
+        ? palette.mauve
+        : palette.cream;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(d.tilt);
+
+    if (d.hollow) {
+      // Minimal ringed orbital disc
+      ctx.globalAlpha = 0.28;
+      ctx.strokeStyle = inkColor;
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([2.5, 2.5]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, d.r, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      return;
+    }
+
+    // Hard risograph indigo underside bevel (echoing coin shadow rims)
+    ctx.globalAlpha = 0.30;
+    ctx.fillStyle = inkColor;
+    ctx.beginPath();
+    ctx.ellipse(0, d.thickness, d.r, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Side band connecting rim to top face
+    ctx.fillRect(-d.r, 0, d.r * 2, d.thickness);
+
+    // Top face
+    ctx.globalAlpha = 0.34;
+    ctx.fillStyle = faceColor;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, d.r, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp ink rim outline
+    ctx.globalAlpha = 0.36;
+    ctx.strokeStyle = inkColor;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, d.r, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Subtle stippled dots on top face
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = inkColor;
+    for (let i = 0; i < 6; i++) {
+      const a = d.phase + i * 1.1;
+      const rr = (i % 2 === 0 ? 0.42 : 0.68) * d.r;
+      ctx.fillRect(Math.cos(a) * rr, Math.sin(a) * rr * 0.52, 1.3, 1.3);
+    }
+
+    ctx.restore();
+  }
+
+  _drawNodalRings() {
+    const { ctx, w, h, palette, time, behavior } = this;
+    const cx = w * 0.5 + this.mouse.nx * 18;
+    const cy = h * 0.42 + this.mouse.ny * 12;
+    const maxR = Math.max(w, h) * 0.58;
+
+    ctx.save();
+    ctx.strokeStyle = this.state === 'error' ? palette.err : palette.ink;
+
+    if (behavior === 'lattice') {
+      // Subtle isometric dot matrix
+      ctx.globalAlpha = 0.08;
+      ctx.fillStyle = palette.ink;
+      const step = 44;
+      for (let y = 20; y < h; y += step) {
+        for (let x = 20; x < w; x += step) {
+          const shift = Math.sin(time * 0.6 + x * 0.01 + y * 0.01) * 1.6;
+          ctx.beginPath();
+          ctx.arc(x + shift, y, 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+      return;
+    }
+
+    const ringCount = behavior === 'orbital' ? 6 : 4;
+    const direction = this.state === 'thinking' ? -1 : 1;
+    for (let i = 1; i <= ringCount; i++) {
+      const base = (i / (ringCount + 0.5)) * maxR;
+      const drift = Math.sin(time * 0.7 * direction + i * 1.3) * 12;
+      const r = Math.max(40, base + drift);
+      ctx.globalAlpha = this.state === 'thinking' ? 0.11 : 0.065;
+      ctx.lineWidth = i % 2 === 0 ? 1.1 : 0.8;
+      ctx.setLineDash(i % 2 === 0 ? [3, 6] : [1, 8]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  _drawMarks() {
+    const { ctx, palette, marks, time } = this;
+    ctx.save();
+    ctx.strokeStyle = this.state === 'error' ? palette.err : palette.ink;
+    ctx.lineWidth = 1.0;
+
+    for (const m of marks) {
+      const pulse = 0.14 + 0.08 * Math.sin(time * 1.1 + m.phase);
+      ctx.globalAlpha = pulse;
+      const s = m.size * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(m.x - s, m.y);
+      ctx.lineTo(m.x + s, m.y);
+      ctx.moveTo(m.x, m.y - s);
+      ctx.lineTo(m.x, m.y + s);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   start() {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let last = 0;
-    const interval = 1000 / 24;
+    const interval = 1000 / 30;
 
     const loop = (now) => {
       if (now - last >= interval) {
         last = now;
-        this.speed += (this.targetSpeed - this.speed) * 0.07;
-        this.time += (reduced ? 0.004 : 0.025) * this.speed;
+        this.speed += (this.targetSpeed - this.speed) * 0.08;
+        this.time += (reduced ? 0.002 : 0.018) * this.speed;
 
-        const { ctx, cols, rows, cellW, cellH, palette } = this;
-        ctx.fillStyle = palette.bg;
-        ctx.fillRect(0, 0, this.w, this.h);
-        ctx.font = `${Math.floor(cellH * 0.85)}px "JetBrains Mono", monospace`;
-        ctx.textBaseline = 'top';
-        // Thermal regime drives the substrate: colder reads starker, hotter
-        // reads more energetic. Never louder than the crisp HUD in front of it.
-        ctx.globalAlpha = Math.max(0.7, Math.min(1, 0.66 + this.intensity * 0.24));
+        const { ctx, w, h, palette } = this;
 
-        const fn = typeof this.behavior === 'function'
-          ? this.behavior
-          : LivingField.BEHAVIORS[this.behavior] || LivingField.BEHAVIORS.quantumWavefield;
+        // Warm paper ground with gentle edge vignette
+        const grad = ctx.createRadialGradient(w * 0.5, h * 0.35, Math.min(w, h) * 0.12, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+        grad.addColorStop(0, palette.bg);
+        grad.addColorStop(1, palette.edge);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
 
-        const frameCtx = {
-          t: this.time, cols, rows,
-          mx: this.mouse.nx, my: this.mouse.ny,
-          state: this.state
-        };
+        this._drawNodalRings();
+        this._drawMarks();
 
-        const levels = [null, palette.c1, palette.c2, palette.c3, palette.c4];
-
-        for (let y = 0; y < rows; y++) {
-          for (let x = 0; x < cols; x++) {
-            const md = Math.hypot(x - this.mouse.x, (y - this.mouse.y) * 1.4);
-            const ripple = md < 7 * this.intensity ? 1 - md / (7 * this.intensity) : 0;
-
-            const cell = fn(x, y, frameCtx);
-            let color = cell ? levels[cell.level] : null;
-            let ch = cell ? cell.ch : null;
-
-            if (this.state === 'error' && Math.random() < 0.015) {
-              ch = ['!', '?', '#', '/'][Math.floor(Math.random() * 4)];
-              color = palette.err;
-            } else if (ripple > 0.22 && Math.random() < ripple * 0.65) {
-              ch = ripple > 0.62 ? '+' : '/';
-              color = palette.accent;
-            }
-
-            if (ch && color) {
-              ctx.fillStyle = color;
-              ctx.fillText(ch, x * cellW, y * cellH);
-            }
-          }
+        // Drift & subtle parallax on orbital discs
+        const ox = this.mouse.nx * -10;
+        const oy = this.mouse.ny * -6;
+        for (const d of this.discs) {
+          d.y = d.baseY + Math.sin(this.time * d.speed + d.phase) * (this.state === 'thinking' ? 14 : 8);
+          d.x = d.baseX + Math.cos(this.time * d.speed * 0.6 + d.phase) * 4;
+          this._drawDisc(d, ox, oy);
         }
 
-        ctx.globalAlpha = 1;
+        // Reaction completion radial ink pulse
+        if (this.pulseAlpha > 0.01) {
+          this.pulseRadius += 28;
+          this.pulseAlpha *= 0.91;
+          ctx.save();
+          ctx.strokeStyle = palette.accent;
+          ctx.globalAlpha = this.pulseAlpha;
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([6, 8]);
+          ctx.beginPath();
+          ctx.arc(w * 0.5, h * 0.48, this.pulseRadius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
       }
-      if (!reduced || this.time < 0.05) {
+      if (!reduced || this.time < 0.02) {
         this.raf = requestAnimationFrame(loop);
       }
     };

@@ -47,13 +47,18 @@ export class Visualizer3D {
     const height = Math.max(1, this.container.clientHeight || 380);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x141416, 0.015);
+    this.scene.fog = new THREE.FogExp2(0x221840, 0.012);
 
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.05, 500);
     this.camera.position.set(0, 1.6, 9);
 
     try {
-      this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        preserveDrawingBuffer: true,
+        powerPreference: 'high-performance',
+      });
     } catch (error) {
       this.disabled = true;
       this.scene = null;
@@ -69,23 +74,23 @@ export class Visualizer3D {
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.28));
-    const hemi = new THREE.HemisphereLight(0xe4e4e8, 0x1b1b1d, 0.34);
+    this.scene.add(new THREE.AmbientLight(0xf6e2cc, 0.34));
+    const hemi = new THREE.HemisphereLight(0xf6e2cc, 0x221840, 0.42);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xf2ece1, 0.95);
+    const key = new THREE.DirectionalLight(0xfbece0, 0.98);
     key.position.set(6, 9, 8);
     this.scene.add(key);
 
-    const rim = new THREE.PointLight(0xd97b59, 0.85, 40);
-    rim.position.set(-7, -3, 5);
+    const rim = new THREE.PointLight(0xdf7d53, 0.95, 42);
+    rim.position.set(-7, -2, 5);
     this.scene.add(rim);
 
-    const warm = new THREE.PointLight(0xe8a382, 0.38, 36);
+    const warm = new THREE.PointLight(0xa86457, 0.52, 36);
     warm.position.set(5, -5, -6);
     this.scene.add(warm);
 
-    const fill = new THREE.DirectionalLight(0xa8a8b0, 0.24);
+    const fill = new THREE.DirectionalLight(0xd2b8c8, 0.28);
     fill.position.set(-4, -6, -5);
     this.scene.add(fill);
 
@@ -275,10 +280,10 @@ export class Visualizer3D {
       const metal = CATEGORY_METAL.has(atom.category) || atom.metalness === true;
       const mat = this._track(new THREE.MeshStandardMaterial({
         color,
-        roughness: metal ? 0.42 : 0.55,
+        roughness: metal ? 0.48 : 0.68,
         metalness: metal ? 0.08 : 0.02,
-        emissive: color.clone().multiplyScalar(0.14),
-        emissiveIntensity: 0.9,
+        emissive: color.clone().multiplyScalar(0.10),
+        emissiveIntensity: 0.75,
       }));
       const mesh = new THREE.Mesh(geom, mat);
       mesh.position.set(atom.x - cx, atom.y - cy, atom.z - cz);
@@ -339,7 +344,7 @@ export class Visualizer3D {
         length, 10,
       ));
       const mat = this._track(new THREE.MeshStandardMaterial({
-        color: 0x9fb3cc, roughness: 0.48, metalness: 0.12,
+        color: 0xe6c9b8, roughness: 0.62, metalness: 0.06,
       }));
       const cyl = new THREE.Mesh(geom, mat);
       cyl.position.copy(mid).addScaledVector(normal, sign * spread);
@@ -372,8 +377,8 @@ export class Visualizer3D {
     canvas.height = 80;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, 160, 80);
-    ctx.fillStyle = 'rgba(7, 10, 17, 0.82)';
-    ctx.strokeStyle = color;
+    ctx.fillStyle = 'rgba(34, 24, 64, 0.90)';
+    ctx.strokeStyle = '#f6e2cc';
     ctx.lineWidth = 3;
     const x = 18, y = 16, w = 124, h = 48, r = 14;
     ctx.beginPath();
@@ -386,7 +391,7 @@ export class Visualizer3D {
     ctx.fill();
     ctx.stroke();
     ctx.font = '700 30px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#fbece0';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 80, 41);
@@ -457,6 +462,20 @@ export class Visualizer3D {
 
     if (this.controls) this.controls.update();
     if (this.renderer && this.scene && this.camera) this.renderer.render(this.scene, this.camera);
+  }
+
+  getCanvas() {
+    return this.renderer?.domElement || null;
+  }
+
+  exportPNG() {
+    if (!this.renderer || !this.scene || !this.camera) return null;
+    try {
+      this.renderer.render(this.scene, this.camera);
+      return this.renderer.domElement.toDataURL('image/png');
+    } catch {
+      return null;
+    }
   }
 
   destroy() {

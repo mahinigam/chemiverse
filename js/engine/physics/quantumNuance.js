@@ -101,10 +101,23 @@ function hslToHex(h, s, l) {
   return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`;
 }
 
-/** Saturation vapour pressure proxy (atm) — used for phase telemetry. */
+/** Elemental equilibrium phase at temperature T (1 bar), handling sublimation & missing data. */
 export function phaseAt(tensor, T) {
   const mp = tensor.meltingPointK;
-  if (mp == null) return tensor.stpPhase;
+  const bp = tensor.boilingPointK;
+  const stp = tensor.stpPhase || 'solid';
+  if (mp == null && bp == null) return stp;
+  if (mp == null) {
+    if (T >= bp) return 'gas';
+    return stp === 'gas' ? 'gas' : stp === 'solid' ? 'solid' : 'liquid';
+  }
+  if (bp == null) {
+    return T < mp ? 'solid' : (stp === 'gas' ? 'gas' : 'liquid');
+  }
+  if (mp >= bp) {
+    return T < bp ? 'solid' : 'gas';
+  }
   if (T < mp) return 'solid';
-  return tensor.stpPhase === 'gas' ? 'gas' : 'liquid';
+  if (T < bp) return 'liquid';
+  return 'gas';
 }

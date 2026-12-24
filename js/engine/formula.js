@@ -6,12 +6,117 @@
 
 import { TENSOR_BY_SYMBOL } from '../../data/elements_tensor.js';
 
-const TOKEN = /([A-Z][a-z]?)|(\d+)|([()\[\]])|(·|\.)/g;
-
 function symbolToZ(sym) {
   const t = TENSOR_BY_SYMBOL[sym];
   if (!t) throw new Error(`Unknown element symbol: ${sym}`);
   return t.Z;
+}
+
+function cleanNumber(v) {
+  const rounded = Number(v.toPrecision(12));
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function isHydrateDot(cleaned, dotIndex, precedingNumStr) {
+  const after = cleaned.slice(dotIndex + 1);
+  if (/^[A-Z([]/.test(after)) {
+    return /^(?:H2O|D2O)(?:$|[·.])/.test(after);
+  }
+  const hm = after.match(/^(\d+(?:\.\d+)?)(H2O|D2O)(?:$|[·.])/);
+  return !!(hm && precedingNumStr !== '0');
+}
+
+function splitAdducts(src) {
+  const segments = [];
+  let depth = 0;
+  let lastNumStr = '';
+  let segStart = 0;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === '(' || ch === '[') {
+      depth += 1;
+      lastNumStr = '';
+    } else if (ch === ')' || ch === ']') {
+      depth = Math.max(0, depth - 1);
+      lastNumStr = '';
+    } else if (depth === 0 && ch === '·') {
+      segments.push(src.slice(segStart, i));
+      segStart = i + 1;
+      lastNumStr = '';
+    } else if (depth === 0 && ch === '.' && isHydrateDot(src, i, lastNumStr)) {
+      segments.push(src.slice(segStart, i));
+      segStart = i + 1;
+      lastNumStr = '';
+    } else if (/\d/.test(ch)) {
+      lastNumStr += ch;
+    } else if (ch === '.') {
+      lastNumStr += ch;
+    } else {
+      lastNumStr = '';
+    }
+  }
+  segments.push(src.slice(segStart));
+  return segments;
+}
+
+function readMultiplier(src, i) {
+  const intMatch = src.slice(i).match(/^\d+/);
+  let numStr = intMatch ? intMatch[0] : '';
+  let consumed = numStr.length;
+  if (src[i + consumed] === '.' && !isHydrateDot(src, i + consumed, numStr)) {
+    const decMatch = src.slice(i + consumed).match(/^\.\d+/);
+    if (decMatch) {
+      numStr += decMatch[0];
+      consumed += decMatch[0].length;
+    }
+  }
+  if (!consumed) return { mult: 1, consumed: 0 };
+  const mult = Number(numStr);
+  if (!Number.isFinite(mult) || mult <= 0) {
+    throw new Error(`Invalid multiplier "${numStr}" in formula.`);
+  }
+  return { mult, consumed };
+}
+
+function parseSingleSegment(src) {
+  if (!src) throw new Error('Empty formula segment.');
+  const stack = [{}];
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+
+    if (ch === '(' || ch === '[') {
+      stack.push({});
+      i += 1;
+      continue;
+    }
+
+    if (ch === ')' || ch === ']') {
+      if (stack.length < 2) throw new Error('Unbalanced parentheses in formula.');
+      const group = stack.pop();
+      i += 1;
+      const { mult, consumed } = readMultiplier(src, i);
+      i += consumed;
+      const cur = stack[stack.length - 1];
+      for (const [z, n] of Object.entries(group)) {
+        cur[z] = cleanNumber((cur[z] || 0) + n * mult);
+      }
+      continue;
+    }
+
+    const elemMatch = src.slice(i).match(/^([A-Z][a-z]?)/);
+    if (!elemMatch) throw new Error(`Cannot parse formula near "${src.slice(i)}"`);
+    const z = symbolToZ(elemMatch[1]);
+    i += elemMatch[1].length;
+    const { mult: count, consumed } = readMultiplier(src, i);
+    i += consumed;
+    const cur = stack[stack.length - 1];
+    cur[z] = cleanNumber((cur[z] || 0) + count);
+  }
+  if (stack.length !== 1) throw new Error('Unbalanced parentheses in formula.');
+  const atomCounts = stack[0];
+  if (!Object.keys(atomCounts).length) throw new Error('Formula contains no atoms.');
+  return atomCounts;
 }
 
 /**
@@ -21,7 +126,17 @@ function symbolToZ(sym) {
  */
 export function parseFormula(formula, charge = 0) {
   if (!formula || typeof formula !== 'string') throw new Error('Formula must be a non-empty string.');
-  let src = formula.trim().replace(/\s+/g, '');
+  const trimmed = formula.trim();
+  if (!trimmed) throw new Error('Formula must be a non-empty string.');
+
+  // Normalize spaces around hydrate midpoint (·) and brackets, then reject
+  // any remaining internal whitespace (e.g. "CuSO4 5H2O").
+  let src = trimmed
+    .replace(/\s*·\s*/g, '·')
+    .replace(/\s*([()[\]])\s*/g, '$1');
+  if (/\s/.test(src)) {
+    throw new Error(`Ambiguous whitespace in formula "${trimmed}". Use "·" for hydrates (e.g. "CuSO4·5H2O").`);
+  }
 
   // Trailing charge: "SO4^2-", "Fe3+", "[Fe(CN)6]4-"
   const chargeMatch = src.match(/\^?(\d*)([+-])$/);
@@ -31,57 +146,27 @@ export function parseFormula(formula, charge = 0) {
     src = src.slice(0, chargeMatch.index);
   }
 
-  const stack = [{}];
-  let i = 0;
-  let lastWasGroup = false;
-  while (i < src.length) {
-    TOKEN.lastIndex = i;
-    const m = TOKEN.exec(src);
-    if (!m || m.index !== i) throw new Error(`Cannot parse formula near "${src.slice(i)}"`);
-    i = TOKEN.lastIndex;
-
-    if (m[1]) {
-      const z = symbolToZ(m[1]);
-      // Look ahead for a count.
-      let count = 1;
-      const numMatch = src.slice(i).match(/^\d+/);
-      if (numMatch) { count = parseInt(numMatch[0], 10); i += numMatch[0].length; }
-      const cur = stack[stack.length - 1];
-      cur[z] = (cur[z] || 0) + count;
-      lastWasGroup = false;
-    } else if (m[2]) {
-      // A bare number is only valid after a group; handled by look-ahead above.
-      throw new Error(`Unexpected number in formula: ${m[2]}`);
-    } else if (m[3] === '(' || m[3] === '[') {
-      stack.push({});
-      lastWasGroup = true;
-    } else if (m[3] === ')' || m[3] === ']') {
-      if (stack.length < 2) throw new Error('Unbalanced parentheses in formula.');
-      const group = stack.pop();
-      let mult = 1;
-      const numMatch = src.slice(i).match(/^\d+/);
-      if (numMatch) { mult = parseInt(numMatch[0], 10); i += numMatch[0].length; }
-      const cur = stack[stack.length - 1];
-      for (const [z, n] of Object.entries(group)) cur[z] = (cur[z] || 0) + n * mult;
-      lastWasGroup = true;
-    } else if (m[4]) {
-      // Hydrate separator: multiply everything to its right by the next count.
-      const rest = src.slice(i);
-      const hm = rest.match(/^(\d+)(.*)$/);
-      if (!hm) throw new Error('Hydrate separator must be followed by a count.');
-      const mult = parseInt(hm[1], 10);
-      const inner = parseFormula(hm[2]);
-      const cur = stack[stack.length - 1];
-      for (const [z, n] of Object.entries(inner.atomCounts)) cur[z] = (cur[z] || 0) + n * mult;
-      i = src.length;
-    } else {
-      throw new Error(`Unexpected token "${m[0]}" in formula.`);
+  const segments = splitAdducts(src);
+  const atomCounts = {};
+  segments.forEach((seg, idx) => {
+    if (!seg) throw new Error('Hydrate separator must be followed by a formula.');
+    let mult = 1;
+    let body = seg;
+    if (idx > 0) {
+      const hm = seg.match(/^(\d+(?:\.\d+)?)?(.*)$/);
+      if (!hm || !hm[2]) throw new Error('Hydrate separator must be followed by a formula.');
+      mult = hm[1] ? Number(hm[1]) : 1;
+      if (!Number.isFinite(mult) || mult <= 0) {
+        throw new Error(`Invalid hydrate multiplier "${hm[1]}".`);
+      }
+      body = hm[2];
     }
-    void lastWasGroup;
-  }
-  if (stack.length !== 1) throw new Error('Unbalanced parentheses in formula.');
+    const segCounts = parseSingleSegment(body);
+    for (const [z, n] of Object.entries(segCounts)) {
+      atomCounts[z] = cleanNumber((atomCounts[z] || 0) + n * mult);
+    }
+  });
 
-  const atomCounts = stack[0];
   if (!Object.keys(atomCounts).length) throw new Error('Formula contains no atoms.');
   return {
     formula: formatFormula(atomCounts, charge),

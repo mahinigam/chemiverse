@@ -55,6 +55,7 @@ models and is labelled **estimated**.
 | **B — Thermodynamics** | Candidate enumeration, constrained Gibbs minimisation, exact rational balancing | `js/engine/thermodynamics/`, `js/engine/formula.js` |
 | **D — Geometry** | Thomson/VSEPR molecules and crystal lattice builders | `js/engine/geometry/` |
 | **Orchestration** | Public `react()` API and result shape | `js/engine/reactor.js` |
+| **Verification** | 5-tier physical invariants, Tier 4 benchmarks, Tier 5 fuzzing | `js/engine/verify/` |
 | **Worker** | Off-main-thread computation | `js/engine/worker.js` |
 
 ### How a reaction is computed
@@ -157,15 +158,30 @@ python3 -m http.server 8123
 
 Any static server works (`npx serve`, `caddy file-server`, etc.).
 
-### Tests
+### Tests & Scientific Verification
+
+Run the regression suite:
 
 ```bash
-node tests/engine.test.mjs
+npm test
+# or: node tests/engine.test.mjs
 ```
 
-The suite checks benchmark products and geometries, verifies atom conservation
-in every displayed equation, runs all 118 elements at two temperatures, and
-performs a deterministic 600-pair binary conservation sweep.
+Run the 5-tier scientific verification gate (writes `tests/verify/last-report.json`):
+
+```bash
+npm run verify
+# or: node tests/verify/verify.mjs [--json] [--tier 1,2,3] [--strict-gaps] [--out <path>] [--no-write]
+```
+
+The verification runner (`js/engine/verify/`) enforces five tiers:
+1. **Tier 1 — Hard Physical Laws**: 3-way atom conservation, geometry element/stoichiometry & 3D coordinate fidelity, formal charge neutrality (`Σ qᵢnᵢ = 0`), Second Law (`ΔG_rxn ≤ 0` unless `metastable`), and domain/numerical sanity.
+2. **Tier 2 — Differential, Symmetry & Phase Laws**: Le Chatelier pressure shifts, Gibbs–Helmholtz temperature slopes, `[A, B] ≡ [B, A]` permutation invariance, `k×` extensive/intensive scaling invariance, and 118-element phase continuity across `T_m` and `T_b`.
+3. **Tier 3 — Cross-Subsystem Parity**: `alloyReport` vs `estimateAlloyThermo`, Ellingham basis & `ΔG(Tᵢ)` parity, `crystal` routing & `previewCandidateGeometry` metadata, hydrate parsing (`CuSO4·5H2O` / `CaSO4·0.5H2O`), and share-URL round-trip defaults.
+4. **Tier 4 — Ground-Truth Reference Suite**: Separates **Reference Benchmarks** (NIST WebBook / JANAF, CODATA 2018, Gillespie–Nyholm VSEPR, crystallography), **Model Estimates** (Miedema, Born–Haber / Kapustinskii, bond-enthalpy, Lux–Flood, van Arkel–Ketelaar), and **Known Model Gaps** (`KNOWN_GAP` / `xfail`, which fail only under `--strict-gaps`).
+5. **Tier 5 — Exhaustive Fuzzing**: Sweeps all 118 elements across 3 `(T, P)` regimes (`354` runs) plus a deterministic seeded sweep of `480` mixtures (`300` binary, `100` ternary, `80` quaternary) checking Tiers 1–3 on every case.
+
+Use `--json` for raw `chemiverse.verify.v1` JSON output, `--tier 1,2` to run selected tiers, and `--strict-gaps` to exit non-zero on `KNOWN_GAP` items.
 
 ---
 
@@ -220,12 +236,14 @@ js/engine/physics/          element derivation and quantum nuance
 js/engine/bonding/          bond character, Hume-Rothery, noble-gas barrier
 js/engine/thermodynamics/   candidates, Gibbs LP, exact balancing, energy model
 js/engine/geometry/         VSEPR/Thomson and crystal lattices
+js/engine/verify/           5-tier invariants, benchmarks, fuzzing & runner
 js/engine/species.js        composition and species construction
 js/engine/formula.js        formula parsing and composition arithmetic
 data/elements.js            curated element records
 data/elements_tensor.js     118-element immutable tensor
 data/thermo.js              reference formation data
 tests/engine.test.mjs       regression and conservation suite
+tests/verify/               5-tier CLI verification gate (verify.mjs) & report
 ```
 
 Legacy files `data/reactions.js` and `js/reaction-engine.js` are retained from
