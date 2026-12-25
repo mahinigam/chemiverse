@@ -389,12 +389,12 @@ check('pressure effect on Haber–Bosch ΔG (Le Chatelier)', () => {
   close(rHigh.thermodynamics.deltaG - rStd.thermodynamics.deltaG, expectedShift100, 1e-4,
     'Haber-Bosch ΔG shift at 100 bar');
 
-  // At 700 K (industrial Haber–Bosch), high P flips NH3 from inert to spontaneous!
+  // At 700 K (industrial Haber–Bosch with NIST-JANAF Shomate ΔCp(T)), high P (200 bar) rescues NH3!
   const hb1 = react({ elements: [{ symbol: 'N', moles: 1 }, { symbol: 'H', moles: 3 }], T: 700, P: 1 });
-  const hb100 = react({ elements: [{ symbol: 'N', moles: 1 }, { symbol: 'H', moles: 3 }], T: 700, P: 100 });
+  const hb200 = react({ elements: [{ symbol: 'N', moles: 1 }, { symbol: 'H', moles: 3 }], T: 700, P: 200 });
   assert(hb1.inert, 'At 700 K and 1 bar, NH3 formation should be unfavored (inert)');
-  assert(!hb100.inert && product(hb100, 'NH3'), 'At 700 K and 100 bar, pressure should rescue NH3 formation');
-  assert(hb100.thermodynamics.deltaG < 0, `Expected spontaneous ΔG < 0 at 700 K, 100 bar, got ${hb100.thermodynamics.deltaG}`);
+  assert(!hb200.inert && product(hb200, 'NH3'), 'At 700 K and 200 bar, pressure should rescue NH3 formation');
+  assert(hb200.thermodynamics.deltaG < 0, `Expected spontaneous ΔG < 0 at 700 K, 200 bar, got ${hb200.thermodynamics.deltaG}`);
 
   // sweepEllingham should also reflect pressure changes for gas reactions.
   const ellLow = sweepEllingham({ elements: [{ symbol: 'N', moles: 1 }, { symbol: 'H', moles: 3 }], P: 0.1 }, { tMin: 298, tMax: 1000, steps: 10 });
@@ -676,7 +676,7 @@ check('runVerification() schema, Tier 4 provenance categories, and npm run verif
   assert(report.summary.hardFail === 0, `expected hardFail === 0, got ${report.summary.hardFail}`);
   assert(report.categories['Reference Benchmarks']?.pass > 0, 'Reference Benchmarks category missing passes');
   assert(report.categories['Model Estimates']?.pass > 0, 'Model Estimates category missing passes');
-  assert(report.categories['Known Model Gaps']?.gap > 0, 'Known Model Gaps category missing gaps');
+  assert(report.summary.gap === 0, `expected all Tier 4 gaps closed (gap === 0), got ${report.summary.gap}`);
 
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const out = execFileSync('npm', ['run', 'verify', '--', '--no-write'], {

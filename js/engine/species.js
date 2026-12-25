@@ -82,6 +82,15 @@ export function binarySpecies(A, B, qA, qB, T = 298.15, kindHint = null) {
       kind = 'network';
     }
   }
+  // 1:2 Group-14 chalcogenide/oxide covalent networks (SiO2, GeO2, SiS2, GeS2).
+  if (!kindHint && kind === 'covalent' && ((x === 1 && y === 2) || (x === 2 && y === 1))) {
+    const zs = [A.Z, B.Z];
+    const hasNetFormer = zs.includes(14) || zs.includes(32);
+    const hasChalcogen = zs.includes(8) || zs.includes(16);
+    if (hasNetFormer && hasChalcogen && dEN < 2.2) {
+      kind = 'network';
+    }
+  }
   const phase = (kind === 'ionic' || kind === 'network')
     ? 'solid'
     : estimateMolecularPhase([A, B], x + y, T, atomCounts);

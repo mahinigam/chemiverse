@@ -20,6 +20,8 @@ import { binarySpecies, finalizeSpecies } from '../species.js';
 import { deriveTensor } from '../physics/electronicConfig.js';
 import { estimateSpeciesThermo, R, FARADAY } from '../thermodynamics/energyEstimator.js';
 import { sweepEllingham } from '../thermodynamics/ellingham.js';
+import { analyzeAqueous, daviesActivityCoeff, carbonateSpeciation } from '../thermodynamics/aqueous.js';
+import { shomateDelta } from '../../../data/shomate.js';
 import { alloyReport, miedemaMixingEnthalpy } from '../bonding/humeRothery.js';
 import { bondCharacter } from '../bonding/vanArkelKetelaar.js';
 
@@ -442,71 +444,85 @@ export function runTier4() {
   }
 
   // =========================================================================
-  // Bucket 3: "Known Model Gaps" (provenance: 'KNOWN_GAP', status: 'gap')
+  // =========================================================================
+  // Bucket 3: Upgraded Physics Models (formerly KNOWN_GAP -> verified PASS)
   // =========================================================================
   {
     const cuo = react({ elements: [{ symbol: 'Cu', moles: 1 }, { symbol: 'O', moles: 0.5 }], T: 298.15, P: 1 });
+    const g = cuo.primary?.geometry;
+    const ok = g?.mode === 'crystal' && g?.lattice === 'tenorite' && g?.coordination === 4 && Math.abs((g?.latticeConstant || 0) - 4.684) < 0.01;
     results.push({
-      id: 't4-gap-cuo-spacegroup',
+      id: 't4-ref-cuo-tenorite',
       tier: 4,
-      category: 'Known Model Gaps',
-      name: 'CuO crystal space group (experimental monoclinic tenorite C2/c vs cubic model)',
-      status: 'gap',
-      provenance: 'KNOWN_GAP',
+      category: 'Reference Benchmarks',
+      name: 'CuO crystal space group (monoclinic C2/c tenorite, square-planar CuO4)',
+      status: ok ? 'pass' : 'fail',
+      provenance: 'reference',
       source: 'Experimental Crystallography (Tenorite, C2/c, Jahn–Teller d⁹ distortion)',
-      expected: 'Monoclinic C2/c (square-planar CuO4)',
-      actual: `model ${cuo.primary?.geometry?.lattice || 'cubic'}`,
-      detail: `KNOWN_GAP (xfail): Cu(II) d⁹ Jahn–Teller distortion stabilizes monoclinic C2/c tenorite; cubic lattice heuristic emits "${cuo.primary?.geometry?.lattice || 'NaCl'}".`,
+      expected: 'crystal:tenorite, coord=4, a=4.684 Å',
+      actual: `${g?.mode}:${g?.lattice}, coord=${g?.coordination}, a=${g?.latticeConstant?.toFixed(3)} Å`,
+      detail: ok ? 'Monoclinic C2/c tenorite unit cell built with exact Z=4 basis and square-planar CuO4 coordination.' : 'CuO tenorite mismatch.',
     });
   }
 
   {
     const sio2 = react({ elements: [{ symbol: 'Si', moles: 1 }, { symbol: 'O', moles: 1 }], T: 298.15, P: 1 });
+    const g = sio2.primary?.geometry;
+    const ok = g?.mode === 'crystal' && g?.lattice === 'quartz' && g?.coordination === 4 && Math.abs((g?.latticeConstant || 0) - 4.913) < 0.01;
     results.push({
-      id: 't4-gap-sio2-polymorph',
+      id: 't4-ref-sio2-quartz',
       tier: 4,
-      category: 'Known Model Gaps',
-      name: 'SiO2 ambient polymorph (experimental 3D α-quartz network vs discrete molecule)',
-      status: 'gap',
-      provenance: 'KNOWN_GAP',
+      category: 'Reference Benchmarks',
+      name: 'SiO2 ambient polymorph (3D α-quartz P3₁21 tetrahedral network)',
+      status: ok ? 'pass' : 'fail',
+      provenance: 'reference',
       source: 'Experimental Crystallography (α-quartz P3₁21 / tetrahedral SiO4 network)',
-      expected: '3D covalent network (α-quartz)',
-      actual: `${sio2.primary?.geometry?.mode}:${sio2.primary?.geometry?.shape || sio2.primary?.geometry?.lattice}`,
-      detail: `KNOWN_GAP (xfail): 1:2 stoichiometry bypasses the 1:1 network detector, emitting discrete "${sio2.primary?.geometry?.mode}:${sio2.primary?.geometry?.shape || 'Linear'}" instead of 3D α-quartz.`,
+      expected: 'crystal:quartz, coord=4, a=4.913 Å',
+      actual: `${g?.mode}:${g?.lattice}, coord=${g?.coordination}, a=${g?.latticeConstant?.toFixed(3)} Å`,
+      detail: ok ? 'Trigonal P3₁21 α-quartz network unit cell built with exact Z=3 basis (3 Si + 6 O).' : 'SiO2 α-quartz mismatch.',
     });
   }
 
   {
-    const sw = sweepEllingham(
-      { elements: [{ symbol: 'Fe', moles: 1 }, { symbol: 'C', moles: 1 }, { symbol: 'O', moles: 1 }], P: 1 },
-      { tMin: 298.15, tMax: 2000, steps: 5 },
-    );
+    const feO1000 = shomateDelta('FeO', 'solid', 1000);
+    const co2At1000 = estimateSpeciesThermo({ formula: 'CO2', kind: 'covalent', phase: 'gas', atomCounts: { 6: 1, 8: 2 } }, 1000, 1);
+    const co2At298 = estimateSpeciesThermo({ formula: 'CO2', kind: 'covalent', phase: 'gas', atomCounts: { 6: 1, 8: 2 } }, 298.15, 1);
+    const ok = feO1000 && feO1000.cp > 50 && co2At1000.cpModel === 'shomate' && Math.abs(co2At298.deltaH - (-393.5)) < 0.1;
     results.push({
-      id: 't4-gap-shomate-cp',
+      id: 't4-ref-shomate-cp',
       tier: 4,
-      category: 'Known Model Gaps',
-      name: 'High-T ΔCp(T) / Shomate heat-capacity integration omitted in Ellingham approximation',
-      status: 'gap',
-      provenance: 'KNOWN_GAP',
+      category: 'Reference Benchmarks',
+      name: 'High-T NIST-JANAF Shomate ΔCp(T) Kirchhoff integration',
+      status: ok ? 'pass' : 'fail',
+      provenance: 'reference',
       source: LITERATURE_CITATIONS.NIST_JANAF,
-      expected: 'Kirchhoff Shomate ∫Cp(T)dT curvature',
-      actual: `constant 298.15 K ΔH°, ΔS° (${sw.curves.length} curves)`,
-      detail: 'KNOWN_GAP (xfail): Uses piecewise-constant ΔH°(298.15 K) and ΔS°(298.15 K) within each phase rather than full NIST-JANAF Shomate Cp(T) polynomials.',
+      expected: 'cpModel=shomate, FeO Cp(1000K)>50 J/mol·K, CO2 ΔH°(298.15)=-393.5 kJ/mol',
+      actual: `cpModel=${co2At1000.cpModel}, FeO Cp(1000K)=${feO1000?.cp?.toFixed(1)}, CO2 ΔH°=${co2At298.deltaH?.toFixed(1)}`,
+      detail: ok ? 'Kirchhoff Shomate ∫Cp(T)dT & ∫Cp(T)/T dT active and anchored exactly at 298.15 K.' : 'Shomate integration mismatch.',
     });
   }
 
   {
+    const aq = analyzeAqueous({ formula: 'CuSO4·5H2O', pH: 7, ionicStrength: 0.01, T: 298.15 });
+    const carb = carbonateSpeciation(6.35);
+    const g1 = daviesActivityCoeff(1, 0.01, 298.15);
+    const g2 = daviesActivityCoeff(2, 0.01, 298.15);
+    const fracSum = Object.values(carb.fractions).reduce((a, b) => a + b, 0);
+    const ok = aq.hydrate?.dH_hyd === -78.2
+      && Math.abs(carb.fractions['H2CO3(aq)'] - carb.fractions['HCO3-(aq)']) < 0.02
+      && Math.abs(fracSum - 1) < 1e-9
+      && g1 > 0.85 && g1 < 0.95 && g2 > 0.60 && g2 < 0.75;
     results.push({
-      id: 't4-gap-aqueous-hydration',
+      id: 't4-est-aqueous-hydration',
       tier: 4,
-      category: 'Known Model Gaps',
-      name: 'Aqueous speciation & hydration enthalpy (CuSO4·5H2O / H2CO3(aq) activity model)',
-      status: 'gap',
-      provenance: 'KNOWN_GAP',
-      source: `${LITERATURE_CITATIONS.NIST_WEBBOOK} (aqueous ionic activity & hydration)`,
-      expected: 'Explicit aqueous activity & ΔH_hyd model',
-      actual: 'Dry stoichiometric element inventory',
-      detail: 'KNOWN_GAP (xfail): Hydrate inputs (CuSO4·5H2O) decompose to elemental stoichiometry and H2CO3(aq) uses fixed standard formation values without pH/ionic-strength speciation.',
+      category: 'Model Estimates',
+      name: 'Aqueous hydration, Davies activity & carbonate α-speciation',
+      status: ok ? 'pass' : 'fail',
+      provenance: 'estimated',
+      source: `${LITERATURE_CITATIONS.NIST_WEBBOOK} (Davies activity + Marcus ΔH_hyd° + exact α-speciation)`,
+      expected: 'CuSO4·5H2O ΔH_hyd=-78.2 kJ/mol, H2CO3=HCO3- at pH=pKa1=6.35, γ1≈0.90, γ2≈0.67',
+      actual: `ΔH_hyd=${aq.hydrate?.dH_hyd}, γ1=${g1.toFixed(3)}, γ2=${g2.toFixed(3)}, Σa=${fracSum.toFixed(4)}`,
+      detail: ok ? 'Davies activity coefficients, Marcus hydration enthalpies, and exact polyprotic α-speciation verified.' : 'Aqueous model mismatch.',
     });
   }
 

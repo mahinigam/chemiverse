@@ -26,13 +26,13 @@ const BASES = {
 const PACKING = {
   SC: 0.52, BCC: 0.68, B2: 0.68, FCC: 0.74, HCP: 0.74, DC: 0.34, zincblende: 0.34,
   rockSalt: 0.67, NaCl: 0.67, CsCl: 0.73, fluorite: 0.62, perovskite: 0.72,
-  spinel: 0.64, olivine: 0.60, ybco: 0.58,
+  spinel: 0.64, olivine: 0.60, ybco: 0.58, tenorite: 0.54, quartz: 0.48,
   AX3: 0.64, corundum: 0.66, AX4: 0.58, 'ionic-stoich': 0.56, 'ionic-polyatomic': 0.58,
 };
 const COORD = {
   SC: 6, BCC: 8, B2: 8, FCC: 12, HCP: 12, DC: 4, zincblende: 4,
   rockSalt: 6, NaCl: 6, CsCl: 8, fluorite: 8, perovskite: 6,
-  spinel: 6, olivine: 6, ybco: 5,
+  spinel: 6, olivine: 6, ybco: 5, tenorite: 4, quartz: 4,
   AX3: 6, corundum: 6, AX4: 4, 'ionic-stoich': 6, 'ionic-polyatomic': 6,
 };
 
@@ -68,7 +68,18 @@ export function crystalFor(sp, tensors, supercell = 2) {
   if (!type) return null;
   const built = buildBasis(type, sp, tensors);
   if (!built) return null;
-  const { basis, a, b, c, cutoff } = built;
+  const { basis, a, b, c, betaDeg = 90, gammaDeg = 90, cutoff } = built;
+  const bLen = b || a;
+  const cLen = c || a;
+  const cosB = Math.abs(betaDeg - 90) < 1e-6 ? 0 : Math.cos((betaDeg * Math.PI) / 180);
+  const sinB = Math.abs(betaDeg - 90) < 1e-6 ? 1 : Math.sin((betaDeg * Math.PI) / 180);
+  const cosG = Math.abs(gammaDeg - 90) < 1e-6 ? 0 : Math.cos((gammaDeg * Math.PI) / 180);
+  const sinG = Math.abs(gammaDeg - 90) < 1e-6 ? 1 : Math.sin((gammaDeg * Math.PI) / 180);
+  const fracToCart = (fx, fy, fz) => ({
+    x: fx * a + fy * bLen * cosG + fz * cLen * cosB,
+    y: fy * bLen * sinG,
+    z: fz * cLen * sinB,
+  });
 
   const atoms = [];
   const n = Math.max(1, Math.min(3, supercell));
@@ -103,13 +114,14 @@ export function crystalFor(sp, tensors, supercell = 2) {
           const rad = cycle.length
             ? (t.radii?.metallic || t.radii?.covalentSingle || bf.radius || 1.2)
             : (bf.radius || t.radii?.metallic || 1.2);
+          const cart = fracToCart(ix + bf.f[0], iy + bf.f[1], iz + bf.f[2]);
           atoms.push({
             Z: zVal,
             symbol: t.symbol,
             color: t.color,
-            x: (ix + bf.f[0]) * a,
-            y: (iy + bf.f[1]) * (b || a),
-            z: (iz + bf.f[2]) * (c || a),
+            x: cart.x,
+            y: cart.y,
+            z: cart.z,
             radius: rad * 0.42,
             frac: bf.f,
           });
@@ -119,8 +131,8 @@ export function crystalFor(sp, tensors, supercell = 2) {
   }
 
   // Center the supercell.
-  const cx = (nx - 1) * a / 2, cy = (ny - 1) * (b || a) / 2, cz = (nz - 1) * (c || a) / 2;
-  for (const at of atoms) { at.x -= cx; at.y -= cy; at.z -= cz; }
+  const center = fracToCart(nx / 2, ny / 2, nz / 2);
+  for (const at of atoms) { at.x -= center.x; at.y -= center.y; at.z -= center.z; }
 
   // Nearest-neighbour bonds.
   const bonds = [];
@@ -170,12 +182,22 @@ function pickStructure(sp, tensors) {
     return pred.lattice;
   }
   if (sp.kind === 'network') {
+    const counts = sp.atomCounts || {};
+    if (sp.formula === 'SiO2' || sp.formula === 'GeO2'
+      || ((counts[14] === 1 || counts[32] === 1) && counts[8] === 2 && Object.keys(counts).length === 2)) {
+      return 'quartz';
+    }
     const en = (t) => t?.chiPauling ?? t?.chiAllen ?? 0;
     const dEN = tensors.length > 1 ? Math.abs(en(tensors[0]) - en(tensors[1])) : 0;
     return dEN > 1.05 ? 'rockSalt' : 'zincblende';
   }
   if (sp.kind === 'ionic-polyatomic') return 'ionic-polyatomic';
   if (sp.kind === 'ionic') {
+    const counts = sp.atomCounts || {};
+    // Cu(II) d⁹ Jahn–Teller distortion stabilizes monoclinic C2/c tenorite (square-planar CuO4).
+    if (sp.formula === 'CuO' || (counts[29] === 1 && counts[8] === 1 && Object.keys(counts).length === 2)) {
+      return 'tenorite';
+    }
     const ions = sp.ions || [];
     const cat = ions.find(i => i.q > 0);
     const an = ions.find(i => i.q < 0);
@@ -313,6 +335,63 @@ function polyatomicIonOffsets(polyFormula, atomCounts) {
 }
 
 function buildBasis(type, sp, tensors) {
+  if (type === 'tenorite') {
+    // Experimental monoclinic C2/c tenorite (CuO), Z = 4 (4 Cu + 4 O = 8 atoms).
+    // a = 4.684 Å, b = 3.423 Å, c = 5.129 Å, β = 99.54° (square-planar CuO4 chains).
+    const rCu = ionicRadius(ELEMENTS_TENSOR[28], 2);
+    const rO = ionicRadius(ELEMENTS_TENSOR[7], -2);
+    return {
+      a: 4.684,
+      b: 3.423,
+      c: 5.129,
+      betaDeg: 99.54,
+      cutoff: 2.15,
+      basis: [
+        // Cu (4c)
+        { Z: 29, f: [0.25, 0.25, 0.0], radius: rCu },
+        { Z: 29, f: [0.75, 0.75, 0.0], radius: rCu },
+        { Z: 29, f: [0.75, 0.25, 0.5], radius: rCu },
+        { Z: 29, f: [0.25, 0.75, 0.5], radius: rCu },
+        // O (4e, y = 0.4184)
+        { Z: 8, f: [0.0, 0.4184, 0.25], radius: rO },
+        { Z: 8, f: [0.0, 0.5816, 0.75], radius: rO },
+        { Z: 8, f: [0.5, 0.9184, 0.25], radius: rO },
+        { Z: 8, f: [0.5, 0.0816, 0.75], radius: rO },
+      ],
+    };
+  }
+  if (type === 'quartz') {
+    // Experimental trigonal P3₁21 α-quartz (SiO2 / GeO2), Z = 3 (3 M + 6 O = 9 atoms).
+    // a = 4.913 Å, c = 5.405 Å, γ = 120° (3D corner-sharing MO4 tetrahedral network).
+    const isGe = sp.atomCounts?.[32] > 0;
+    const zM = isGe ? 32 : 14;
+    const scale = isGe ? 1.015 : 1.0;
+    const rM = ELEMENTS_TENSOR[zM - 1]?.radii?.covalentSingle || 1.11;
+    const rO = ELEMENTS_TENSOR[7]?.radii?.covalentSingle || 0.66;
+    const u = 0.4697;
+    const x = 0.4135, y = 0.2669, z = 0.1191;
+    const wrap = (v) => ((v % 1) + 1) % 1;
+    return {
+      a: 4.913 * scale,
+      b: 4.913 * scale,
+      c: 5.405 * scale,
+      gammaDeg: 120,
+      cutoff: 1.85 * scale,
+      basis: [
+        // Si/Ge (3a)
+        { Z: zM, f: [u, 0, 0], radius: rM },
+        { Z: zM, f: [0, u, 2 / 3], radius: rM },
+        { Z: zM, f: [wrap(-u), wrap(-u), 1 / 3], radius: rM },
+        // O (6c)
+        { Z: 8, f: [x, y, z], radius: rO },
+        { Z: 8, f: [wrap(-y), wrap(x - y), wrap(z + 1 / 3)], radius: rO },
+        { Z: 8, f: [wrap(y - x), wrap(-x), wrap(z + 2 / 3)], radius: rO },
+        { Z: 8, f: [y, x, wrap(-z)], radius: rO },
+        { Z: 8, f: [wrap(x - y), wrap(-y), wrap(2 / 3 - z)], radius: rO },
+        { Z: 8, f: [wrap(-x), wrap(y - x), wrap(1 / 3 - z)], radius: rO },
+      ],
+    };
+  }
   if (type === 'ionic-polyatomic') {
     const ions = sp.ions || [];
     const cat = ions.find(i => i.q > 0);
@@ -724,6 +803,8 @@ function describe(type, a, sp, tensors) {
     CsCl: 'caesium-chloride (CsCl-type)', fluorite: 'fluorite (CaF₂-type)',
     perovskite: 'perovskite (ABO₃, Pm-3m)', spinel: 'spinel (AB₂O₄, Fd-3m)', olivine: 'olivine (A₂BO₄, Pnma)',
     ybco: 'orthorhombic triple-perovskite (YBa₂Cu₃O₇, Pmmm)',
+    tenorite: 'tenorite (monoclinic C2/c, square-planar CuO₄)',
+    quartz: 'α-quartz (trigonal P3₁21, 3D tetrahedral SiO₄ network)',
     AX3: 'cubic trihalide/hydride (AX₃)', corundum: 'sesquioxide (A₂X₃)', AX4: 'tetrahedral crystal (AX₄)',
     'ionic-stoich': 'stoichiometric ionic lattice', 'ionic-polyatomic': 'polyatomic ionic lattice',
   };

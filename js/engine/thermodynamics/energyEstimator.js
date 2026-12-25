@@ -16,6 +16,7 @@
 
 import { ELEMENTS_TENSOR, TENSOR_BY_SYMBOL } from '../../../data/elements_tensor.js';
 import { formationData } from '../../../data/thermo.js';
+import { shomateDelta } from '../../../data/shomate.js';
 import { ionizationEnergy, ionicRadius, isMetal } from '../physics/electronicConfig.js';
 import { POLYATOMIC_RADII } from '../species.js';
 import { miedemaMixingEnthalpy } from '../bonding/humeRothery.js';
@@ -308,10 +309,38 @@ export function estimateSpeciesThermo(sp, T = 298.15, P = 1) {
     }
     dS = fd.s - sElements;
     dH = fd.h;
+
+    // Kirchhoff integration via NIST-JANAF Shomate Cp(T) polynomials when available.
+    // Anchored at 298.15 K so reference values at STP remain exact and
+    // d(ΔG)/dT = −ΔS(T) holds exactly within every smooth segment.
+    let cpModel = 'constant-298K';
+    const prodSh = shomateDelta(sp.formula, sp.phase, T);
+    if (prodSh) {
+      let elemDH = 0;
+      let elemDS = 0;
+      let allElemSh = true;
+      for (const [zStr, n] of Object.entries(sp.atomCounts)) {
+        const z = Number(zStr);
+        const el = ELEMENTS_TENSOR[z - 1];
+        const refN = referenceAtomCount(z);
+        const refFormula = refN > 1 ? `${el.symbol}${refN}` : el.symbol;
+        const elSh = shomateDelta(refFormula, el.stpPhase || 'solid', T);
+        if (!elSh) { allElemSh = false; break; }
+        elemDH += (n / refN) * elSh.dH;
+        elemDS += (n / refN) * elSh.dS;
+      }
+      if (allElemSh) {
+        dH += prodSh.dH - elemDH;
+        dS += prodSh.dS - elemDS;
+        cpModel = 'shomate';
+      }
+    }
+
     return applyGasPressure({
       deltaH: dH, deltaS: dS, deltaG: dH - T * dS / 1000,
       lattice: 0, bondEnergy: 0, estimated: false,
-      source: 'standard formation data',
+      cpModel,
+      source: cpModel === 'shomate' ? 'NIST-JANAF Shomate' : 'standard formation data',
     }, sp, T, P);
   }
 

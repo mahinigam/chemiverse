@@ -25,6 +25,7 @@ import { speciesBondCharacter, bondCharacter } from './bonding/vanArkelKetelaar.
 import { alloyReport, solidSolubility } from './bonding/humeRothery.js';
 import { solveGeometry } from './geometry/thomsonVsepr.js';
 import { crystalFor } from './geometry/crystalLattice.js';
+import { analyzeAqueous } from './thermodynamics/aqueous.js';
 
 const SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉' };
 export function sub(text) { return String(text).replace(/\d/g, d => SUB[d] || d); }
@@ -380,7 +381,11 @@ export function react(input = {}) {
       geometry: primaryGeometry,
       estimated: primary.thermo?.estimated ?? false,
       metastable: !!primary.metastable,
+      cpModel: primary.thermo?.cpModel || 'constant-298K',
     } : null,
+    aqueous: primary && (primary.phase === 'aqueous' || ['H2CO3', 'H2SO4', 'H3PO4', 'CuSO4'].includes(primary.formula))
+      ? analyzeAqueous({ formula: primary.formula, pH: input.pH ?? 7.0, ionicStrength: input.ionicStrength ?? 0.01, T })
+      : null,
     thermodynamics: {
       deltaH,
       deltaS,

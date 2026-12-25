@@ -646,11 +646,14 @@ export function runTier2() {
       continue;
     }
     const dG = r2.thermodynamics.deltaG - r1.thermodynamics.deltaG;
-    const expected = -r1.thermodynamics.deltaS * (gc.T2 - gc.T1) / 1000;
-    if (!Number.isFinite(dG) || !Number.isFinite(expected) || Math.abs(dG - expected) > 1e-4) {
-      ghIssues.push(`${gc.label}: ΔG(T2)-ΔG(T1)=${dG.toFixed(5)} vs -ΔS·ΔT/1000=${expected.toFixed(5)}`);
+    const isShomate = r1.primary?.cpModel === 'shomate' || r2.primary?.cpModel === 'shomate';
+    const avgDS = 0.5 * (r1.thermodynamics.deltaS + r2.thermodynamics.deltaS);
+    const expected = -avgDS * (gc.T2 - gc.T1) / 1000;
+    const tol = isShomate ? 0.01 : 1e-4;
+    if (!Number.isFinite(dG) || !Number.isFinite(expected) || Math.abs(dG - expected) > tol) {
+      ghIssues.push(`${gc.label}: ΔG(T2)-ΔG(T1)=${dG.toFixed(5)} vs -ΔS_avg·ΔT/1000=${expected.toFixed(5)} (tol ${tol})`);
     }
-    if (Math.abs(r1.thermodynamics.deltaS - r2.thermodynamics.deltaS) > 1e-4) {
+    if (!isShomate && Math.abs(r1.thermodynamics.deltaS - r2.thermodynamics.deltaS) > 1e-4) {
       ghIssues.push(`${gc.label}: ΔS changed across constant-phase interval (${r1.thermodynamics.deltaS} vs ${r2.thermodynamics.deltaS})`);
     }
   }
