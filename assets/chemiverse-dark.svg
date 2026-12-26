@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-label="Chemiverse 3D Isometric Crystal Lattice and Orbital Shells">
+  <defs>
+    <linearGradient id="bg-dark" x1="0" y1="0" x2="0" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0D1117"/>
+      <stop offset="100%" stop-color="#0B1018"/>
+    </linearGradient>
+    <pattern id="dots-dark" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1" fill="#334155" fill-opacity="0.45"/>
+    </pattern>
+    
+    <radialGradient id="haloCore-dark" cx="595" cy="326" r="185" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.2"/>
+      <stop offset="55%" stop-color="#34D399" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="haloGold-dark" cx="595" cy="326" r="68" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7CE5B" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#F7CE5B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="atom-cobalt-dark" cx="35%" cy="32%" r="70%">
+      <stop offset="0%" stop-color="#DBEAFE"/>
+      <stop offset="45%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </radialGradient>
+    <radialGradient id="atom-mint-dark" cx="35%" cy="32%" r="70%">
+      <stop offset="0%" stop-color="#D1FAE5"/>
+      <stop offset="45%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </radialGradient>
+    <radialGradient id="atom-gold-dark" cx="34%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="42%" stop-color="#F7CE5B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </radialGradient>
+    <radialGradient id="atom-coral-dark" cx="35%" cy="32%" r="70%">
+      <stop offset="0%" stop-color="#FFE4E6"/>
+      <stop offset="45%" stop-color="#FB7185"/>
+      <stop offset="100%" stop-color="#E11D48"/>
+    </radialGradient>
+    <radialGradient id="atom-violet-dark" cx="35%" cy="32%" r="70%">
+      <stop offset="0%" stop-color="#EDE9FE"/>
+      <stop offset="45%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </radialGradient>
+  
+    <style>
+      .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .sans { font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      
+      .electron-orb {
+        offset-path: path("M761.4,433.7 L762.7,431.3 L763.2,428.3 L762.9,424.9 L761.8,421.0 L760.0,416.7 L757.4,411.9 L754.0,406.6 L749.8,401.0 L744.9,395.0 L739.3,388.6 L733.0,381.9 L726.0,374.9 L718.4,367.7 L710.2,360.3 L701.5,352.7 L692.2,345.0 L682.6,337.2 L672.5,329.4 L662.1,321.6 L651.4,313.8 L640.5,306.1 L629.5,298.6 L618.4,291.2 L607.2,284.1 L596.1,277.2 L585.0,270.5 L574.1,264.2 L563.4,258.2 L552.9,252.6 L542.7,247.4 L532.9,242.6 L523.4,238.2 L514.3,234.2 L505.8,230.7 L497.7,227.6 L490.1,225.0 L483.0,222.9 L476.6,221.2 L470.7,220.0 L465.4,219.2 L460.7,219.0 L456.6,219.1 L453.1,219.8 L450.3,220.8 L448.1,222.3 L446.5,224.2 L445.5,226.4 L445.2,229.1 L445.5,232.1 L446.3,235.5 L447.8,239.2 L449.8,243.3 L452.5,247.6 L455.6,252.3 L459.3,257.2 L463.5,262.3 L468.2,267.7 L473.4,273.3 L479.1,279.1 L485.2,285.0 L491.7,291.1 L498.6,297.3 L505.9,303.7 L513.6,310.1 L521.6,316.6 L529.8,323.2 L538.4,329.7 L547.2,336.3 L556.3,342.9 L565.5,349.4 L574.9,355.9 L584.4,362.3 L594.1,368.6 L603.8,374.7 L613.5,380.8 L623.3,386.6 L633.0,392.2 L642.7,397.7 L652.2,402.8 L661.6,407.8 L670.9,412.4 L679.9,416.7 L688.6,420.7 L697.1,424.3 L705.2,427.5 L713.0,430.4 L720.3,432.8 L727.2,434.8 L733.5,436.4 L739.4,437.5 L744.7,438.1 L749.3,438.2 L753.4,437.8 L756.8,436.9 L759.5,435.6 L761.4,433.7 Z");
+        animation: electronGlide 11s linear infinite;
+      }
+      @keyframes electronGlide {
+        from { offset-distance: 0%; }
+        to   { offset-distance: 100%; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .electron-orb { animation: none; offset-distance: 14%; }
+      }
+  
+    </style>
+  </defs>
+
+  <!-- Studio Canvas & Drafting Dot Grid -->
+  <rect x="0" y="0" width="1200" height="620" rx="20" fill="url(#bg-dark)"/>
+  <rect x="0" y="0" width="1200" height="620" rx="20" fill="url(#dots-dark)" opacity="0.55"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="618.5" rx="19.25" fill="none" stroke="#94A3B8" stroke-opacity="0.16" stroke-width="1.5"/>
+
+  
+  <!-- Ambient Blooms -->
+  <circle cx="595" cy="326" r="185" fill="url(#haloCore-dark)"/>
+  <circle cx="595" cy="326" r="68" fill="url(#haloGold-dark)"/>
+
+  <!-- Subtle Projection Plane Beneath Lattice -->
+  <polygon points="574.5,374.1 734.9,428.4 624.1,536.2 446.8,454.7" fill="#475569" fill-opacity="0.06" stroke="#475569" stroke-opacity="0.38" stroke-width="1" stroke-dasharray="3 5"/>
+
+  <!-- Orbital Shells (Back Half) -->
+  <path d="M626.0,253.2 L616.6,257.0 M616.6,257.0 L607.2,261.1 M607.2,261.1 L597.9,265.3 M597.9,265.3 L588.7,269.8 M588.7,269.8 L579.6,274.5 M579.6,274.5 L570.7,279.3 M570.7,279.3 L561.9,284.3 M561.9,284.3 L553.4,289.4 M553.4,289.4 L545.2,294.6 M545.2,294.6 L537.2,299.9 M537.2,299.9 L529.5,305.2 M529.5,305.2 L522.1,310.6 M522.1,310.6 L515.1,316.0 M515.1,316.0 L508.4,321.4 M508.4,321.4 L502.2,326.8 M502.2,326.8 L496.3,332.2 M496.3,332.2 L490.9,337.5 M490.9,337.5 L485.9,342.7 M485.9,342.7 L481.3,347.8 M481.3,347.8 L477.3,352.9 M477.3,352.9 L473.7,357.8 M473.7,357.8 L470.5,362.6 M470.5,362.6 L467.9,367.2 M467.9,367.2 L465.8,371.7 M465.8,371.7 L464.1,376.0 M464.1,376.0 L463.0,380.1 M463.0,380.1 L462.4,384.0 M462.4,384.0 L462.4,387.7 M462.4,387.7 L462.8,391.1 M462.8,391.1 L463.8,394.3 M463.8,394.3 L465.3,397.3 M465.3,397.3 L467.3,399.9 M467.3,399.9 L469.9,402.3 M469.9,402.3 L472.9,404.4 M472.9,404.4 L476.5,406.2 M476.5,406.2 L480.6,407.7 M480.6,407.7 L485.1,408.9 M485.1,408.9 L490.2,409.7 M490.2,409.7 L495.7,410.2 M495.7,410.2 L501.7,410.4 M501.7,410.4 L508.2,410.2 M508.2,410.2 L515.0,409.7 M515.0,409.7 L522.3,408.8 M522.3,408.8 L530.0,407.6 M530.0,407.6 L538.0,406.0 M538.0,406.0 L546.3,404.0 M546.3,404.0 L555.0,401.7 M555.0,401.7 L563.9,399.1" fill="none" stroke="#A78BFA" stroke-opacity="0.34" stroke-width="1.3" stroke-dasharray="4 5"/>
+  <path d="M476.6,221.2 L470.7,220.0 M470.7,220.0 L465.4,219.2 M465.4,219.2 L460.7,219.0 M460.7,219.0 L456.6,219.1 M456.6,219.1 L453.1,219.8 M453.1,219.8 L450.3,220.8 M450.3,220.8 L448.1,222.3 M448.1,222.3 L446.5,224.2 M446.5,224.2 L445.5,226.4 M445.5,226.4 L445.2,229.1 M445.2,229.1 L445.5,232.1 M445.5,232.1 L446.3,235.5 M446.3,235.5 L447.8,239.2 M447.8,239.2 L449.8,243.3 M449.8,243.3 L452.5,247.6 M452.5,247.6 L455.6,252.3 M455.6,252.3 L459.3,257.2 M459.3,257.2 L463.5,262.3 M463.5,262.3 L468.2,267.7 M468.2,267.7 L473.4,273.3 M473.4,273.3 L479.1,279.1 M479.1,279.1 L485.2,285.0 M485.2,285.0 L491.7,291.1 M491.7,291.1 L498.6,297.3 M498.6,297.3 L505.9,303.7 M505.9,303.7 L513.6,310.1 M513.6,310.1 L521.6,316.6 M521.6,316.6 L529.8,323.2 M529.8,323.2 L538.4,329.7 M538.4,329.7 L547.2,336.3 M547.2,336.3 L556.3,342.9 M556.3,342.9 L565.5,349.4 M565.5,349.4 L574.9,355.9 M574.9,355.9 L584.4,362.3 M584.4,362.3 L594.1,368.6 M594.1,368.6 L603.8,374.7 M603.8,374.7 L613.5,380.8 M613.5,380.8 L623.3,386.6 M623.3,386.6 L633.0,392.2 M633.0,392.2 L642.7,397.7 M642.7,397.7 L652.2,402.8 M652.2,402.8 L661.6,407.8 M661.6,407.8 L670.9,412.4 M670.9,412.4 L679.9,416.7 M679.9,416.7 L688.6,420.7 M688.6,420.7 L697.1,424.3 M697.1,424.3 L705.2,427.5 M705.2,427.5 L713.0,430.4" fill="none" stroke="#60A5FA" stroke-opacity="0.36" stroke-width="1.6" stroke-dasharray="5 5"/>
+
+  <!-- Back-Hemisphere Lattice Bonds & Atoms -->
+  <g><line x1="578.8" y1="349.9" x2="637.4" y2="368.4" stroke="#FB7185" stroke-opacity="0.24" stroke-width="1.10" stroke-linecap="round"/><line x1="578.8" y1="349.9" x2="578.2" y2="285.0" stroke="#64748B" stroke-opacity="0.23" stroke-width="1.08" stroke-linecap="round"/><line x1="578.8" y1="349.9" x2="534.4" y2="376.3" stroke="#64748B" stroke-opacity="0.25" stroke-width="1.12" stroke-linecap="round"/><line x1="534.4" y1="376.3" x2="595.0" y2="397.7" stroke="#64748B" stroke-opacity="0.31" stroke-width="1.27" stroke-linecap="round"/><line x1="534.4" y1="376.3" x2="531.9" y2="307.6" stroke="#64748B" stroke-opacity="0.31" stroke-width="1.25" stroke-linecap="round"/><line x1="534.4" y1="376.3" x2="483.0" y2="407.0" stroke="#64748B" stroke-opacity="0.32" stroke-width="1.29" stroke-linecap="round"/><line x1="578.2" y1="285.0" x2="639.1" y2="300.8" stroke="#64748B" stroke-opacity="0.28" stroke-width="1.19" stroke-linecap="round"/><line x1="578.2" y1="285.0" x2="577.5" y2="214.9" stroke="#64748B" stroke-opacity="0.27" stroke-width="1.18" stroke-linecap="round"/><line x1="578.2" y1="285.0" x2="531.9" y2="307.6" stroke="#64748B" stroke-opacity="0.29" stroke-width="1.22" stroke-linecap="round"/><line x1="531.9" y1="307.6" x2="595.0" y2="326.0" stroke="#F7CE5B" stroke-opacity="0.70" stroke-width="2.10" stroke-linecap="round"/><line x1="531.9" y1="307.6" x2="529.1" y2="232.9" stroke="#64748B" stroke-opacity="0.35" stroke-width="1.35" stroke-linecap="round"/><line x1="531.9" y1="307.6" x2="477.9" y2="334.0" stroke="#FB7185" stroke-opacity="0.36" stroke-width="1.39" stroke-linecap="round"/><line x1="577.5" y1="214.9" x2="641.0" y2="227.5" stroke="#64748B" stroke-opacity="0.32" stroke-width="1.29" stroke-linecap="round"/><line x1="577.5" y1="214.9" x2="529.1" y2="232.9" stroke="#64748B" stroke-opacity="0.33" stroke-width="1.31" stroke-linecap="round"/><line x1="637.4" y1="368.4" x2="702.2" y2="388.9" stroke="#FB7185" stroke-opacity="0.29" stroke-width="1.22" stroke-linecap="round"/><line x1="637.4" y1="368.4" x2="639.1" y2="300.8" stroke="#FB7185" stroke-opacity="0.29" stroke-width="1.20" stroke-linecap="round"/><line x1="637.4" y1="368.4" x2="595.0" y2="397.7" stroke="#FB7185" stroke-opacity="0.30" stroke-width="1.24" stroke-linecap="round"/><line x1="595.0" y1="397.7" x2="662.6" y2="421.6" stroke="#64748B" stroke-opacity="0.37" stroke-width="1.39" stroke-linecap="round"/><line x1="595.0" y1="397.7" x2="595.0" y2="326.0" stroke="#F7CE5B" stroke-opacity="0.71" stroke-width="2.10" stroke-linecap="round"/><line x1="595.0" y1="397.7" x2="545.6" y2="431.9" stroke="#64748B" stroke-opacity="0.38" stroke-width="1.42" stroke-linecap="round"/><line x1="639.1" y1="300.8" x2="706.8" y2="318.4" stroke="#64748B" stroke-opacity="0.33" stroke-width="1.31" stroke-linecap="round"/><line x1="639.1" y1="300.8" x2="641.0" y2="227.5" stroke="#64748B" stroke-opacity="0.33" stroke-width="1.30" stroke-linecap="round"/><line x1="639.1" y1="300.8" x2="595.0" y2="326.0" stroke="#F7CE5B" stroke-opacity="0.69" stroke-width="2.10" stroke-linecap="round"/><line x1="641.0" y1="227.5" x2="711.8" y2="241.6" stroke="#64748B" stroke-opacity="0.37" stroke-width="1.41" stroke-linecap="round"/><line x1="702.2" y1="388.9" x2="706.8" y2="318.4" stroke="#64748B" stroke-opacity="0.34" stroke-width="1.33" stroke-linecap="round"/><line x1="702.2" y1="388.9" x2="662.6" y2="421.6" stroke="#64748B" stroke-opacity="0.36" stroke-width="1.37" stroke-linecap="round"/><line x1="706.8" y1="318.4" x2="711.8" y2="241.6" stroke="#64748B" stroke-opacity="0.38" stroke-width="1.42" stroke-linecap="round"/></g>
+  <g><g opacity="0.53"><circle cx="578.8" cy="349.9" r="6.9" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.58"><circle cx="578.2" cy="285.0" r="8.1" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.60"><circle cx="637.4" cy="368.4" r="10.2" fill="url(#atom-coral-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.62"><circle cx="534.4" cy="376.3" r="8.4" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.63"><circle cx="577.5" cy="214.9" r="7.5" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.65"><circle cx="639.1" cy="300.8" r="10.6" fill="url(#atom-mint-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.66"><circle cx="702.2" cy="388.9" r="7.7" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.67"><circle cx="531.9" cy="307.6" r="10.9" fill="url(#atom-mint-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.69"><circle cx="595.0" cy="397.7" r="11.0" fill="url(#atom-mint-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.70"><circle cx="641.0" cy="227.5" r="8.9" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.71"><circle cx="706.8" cy="318.4" r="9.0" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.72"><circle cx="483.0" cy="407.0" r="8.0" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.72"><circle cx="529.1" cy="232.9" r="9.1" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g></g>
+
+  <!-- Front-Hemisphere Lattice Bonds & Atoms -->
+  <g><line x1="483.0" y1="407.0" x2="545.6" y2="431.9" stroke="#64748B" stroke-opacity="0.39" stroke-width="1.44" stroke-linecap="round"/><line x1="483.0" y1="407.0" x2="477.9" y2="334.0" stroke="#FB7185" stroke-opacity="0.38" stroke-width="1.43" stroke-linecap="round"/><line x1="477.9" y1="334.0" x2="543.2" y2="355.6" stroke="#FB7185" stroke-opacity="0.43" stroke-width="1.54" stroke-linecap="round"/><line x1="477.9" y1="334.0" x2="472.4" y2="254.1" stroke="#FB7185" stroke-opacity="0.42" stroke-width="1.52" stroke-linecap="round"/><line x1="529.1" y1="232.9" x2="595.0" y2="247.7" stroke="#64748B" stroke-opacity="0.39" stroke-width="1.46" stroke-linecap="round"/><line x1="529.1" y1="232.9" x2="472.4" y2="254.1" stroke="#64748B" stroke-opacity="0.40" stroke-width="1.48" stroke-linecap="round"/><line x1="472.4" y1="254.1" x2="540.6" y2="271.6" stroke="#64748B" stroke-opacity="0.47" stroke-width="1.63" stroke-linecap="round"/><line x1="545.6" y1="431.9" x2="616.1" y2="460.0" stroke="#64748B" stroke-opacity="0.44" stroke-width="1.56" stroke-linecap="round"/><line x1="545.6" y1="431.9" x2="543.2" y2="355.6" stroke="#64748B" stroke-opacity="0.43" stroke-width="1.55" stroke-linecap="round"/><line x1="595.0" y1="326.0" x2="665.8" y2="346.6" stroke="#F7CE5B" stroke-opacity="0.75" stroke-width="2.10" stroke-linecap="round"/><line x1="595.0" y1="326.0" x2="595.0" y2="247.7" stroke="#F7CE5B" stroke-opacity="0.74" stroke-width="2.10" stroke-linecap="round"/><line x1="595.0" y1="326.0" x2="543.2" y2="355.6" stroke="#F7CE5B" stroke-opacity="0.76" stroke-width="2.10" stroke-linecap="round"/><line x1="543.2" y1="355.6" x2="617.1" y2="380.1" stroke="#64748B" stroke-opacity="0.48" stroke-width="1.66" stroke-linecap="round"/><line x1="543.2" y1="355.6" x2="540.6" y2="271.6" stroke="#64748B" stroke-opacity="0.47" stroke-width="1.65" stroke-linecap="round"/><line x1="641.0" y1="227.5" x2="595.0" y2="247.7" stroke="#64748B" stroke-opacity="0.38" stroke-width="1.43" stroke-linecap="round"/><line x1="595.0" y1="247.7" x2="669.3" y2="264.3" stroke="#FB7185" stroke-opacity="0.45" stroke-width="1.58" stroke-linecap="round"/><line x1="595.0" y1="247.7" x2="540.6" y2="271.6" stroke="#64748B" stroke-opacity="0.46" stroke-width="1.61" stroke-linecap="round"/><line x1="540.6" y1="271.6" x2="618.3" y2="291.5" stroke="#64748B" stroke-opacity="0.52" stroke-width="1.75" stroke-linecap="round"/><line x1="662.6" y1="421.6" x2="665.8" y2="346.6" stroke="#64748B" stroke-opacity="0.41" stroke-width="1.50" stroke-linecap="round"/><line x1="662.6" y1="421.6" x2="616.1" y2="460.0" stroke="#64748B" stroke-opacity="0.43" stroke-width="1.54" stroke-linecap="round"/><line x1="616.1" y1="460.0" x2="617.1" y2="380.1" stroke="#64748B" stroke-opacity="0.49" stroke-width="1.67" stroke-linecap="round"/><line x1="706.8" y1="318.4" x2="665.8" y2="346.6" stroke="#64748B" stroke-opacity="0.40" stroke-width="1.46" stroke-linecap="round"/><line x1="665.8" y1="346.6" x2="669.3" y2="264.3" stroke="#FB7185" stroke-opacity="0.45" stroke-width="1.60" stroke-linecap="round"/><line x1="665.8" y1="346.6" x2="617.1" y2="380.1" stroke="#64748B" stroke-opacity="0.47" stroke-width="1.63" stroke-linecap="round"/><line x1="617.1" y1="380.1" x2="618.3" y2="291.5" stroke="#64748B" stroke-opacity="0.53" stroke-width="1.77" stroke-linecap="round"/><line x1="711.8" y1="241.6" x2="669.3" y2="264.3" stroke="#FB7185" stroke-opacity="0.44" stroke-width="1.56" stroke-linecap="round"/><line x1="669.3" y1="264.3" x2="618.3" y2="291.5" stroke="#FB7185" stroke-opacity="0.51" stroke-width="1.73" stroke-linecap="round"/></g>
+  <g><g opacity="0.74"><circle cx="595.0" cy="326.0" r="23.5" fill="none" stroke="#F7CE5B" stroke-opacity="0.34" stroke-width="1.2"/><circle cx="595.0" cy="326.0" r="16.5" fill="url(#atom-gold-dark)" stroke="#161B22" stroke-width="2.1"/></g><g opacity="0.76"><circle cx="662.6" cy="421.6" r="9.3" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.76"><circle cx="711.8" cy="241.6" r="8.4" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.77"><circle cx="477.9" cy="334.0" r="11.8" fill="url(#atom-coral-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.78"><circle cx="545.6" cy="431.9" r="9.5" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.79"><circle cx="595.0" cy="247.7" r="12.0" fill="url(#atom-mint-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.81"><circle cx="665.8" cy="346.6" r="12.2" fill="url(#atom-mint-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.82"><circle cx="472.4" cy="254.1" r="8.8" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.83"><circle cx="543.2" cy="355.6" r="12.5" fill="url(#atom-mint-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.85"><circle cx="616.1" cy="460.0" r="9.0" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.86"><circle cx="669.3" cy="264.3" r="12.8" fill="url(#atom-coral-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.88"><circle cx="540.6" cy="271.6" r="10.5" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.90"><circle cx="617.1" cy="380.1" r="10.7" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g><g opacity="0.95"><circle cx="618.3" cy="291.5" r="10.0" fill="url(#atom-cobalt-dark)" stroke="#161B22" stroke-width="1.35"/></g></g>
+
+  <!-- Orbital Shells (Front Half) -->
+  <path d="M751.4,248.9 L749.6,245.5 M749.6,245.5 L747.0,242.5 M747.0,242.5 L743.8,239.8 M743.8,239.8 L739.9,237.6 M739.9,237.6 L735.4,235.8 M735.4,235.8 L730.2,234.4 M730.2,234.4 L724.5,233.5 M724.5,233.5 L718.3,233.0 M718.3,233.0 L711.5,232.9 M711.5,232.9 L704.3,233.2 M704.3,233.2 L696.7,234.0 M696.7,234.0 L688.7,235.1 M688.7,235.1 L680.3,236.7 M680.3,236.7 L671.7,238.6 M671.7,238.6 L662.9,240.9 M662.9,240.9 L653.8,243.5 M653.8,243.5 L644.6,246.4 M644.6,246.4 L635.4,249.7 M635.4,249.7 L626.0,253.2 M563.9,399.1 L573.1,396.1 M573.1,396.1 L582.4,392.7 M582.4,392.7 L592.0,389.0 M592.0,389.0 L601.6,385.0 M601.6,385.0 L611.3,380.7 M611.3,380.7 L621.1,376.1 M621.1,376.1 L630.9,371.2 M630.9,371.2 L640.6,366.1 M640.6,366.1 L650.2,360.8 M650.2,360.8 L659.7,355.2 M659.7,355.2 L668.9,349.4 M668.9,349.4 L677.9,343.5 M677.9,343.5 L686.6,337.4 M686.6,337.4 L695.0,331.3 M695.0,331.3 L702.9,325.1 M702.9,325.1 L710.4,318.8 M710.4,318.8 L717.4,312.5 M717.4,312.5 L723.9,306.3 M723.9,306.3 L729.8,300.1 M729.8,300.1 L735.1,294.0 M735.1,294.0 L739.7,288.1 M739.7,288.1 L743.7,282.3 M743.7,282.3 L747.0,276.7 M747.0,276.7 L749.6,271.3 M749.6,271.3 L751.4,266.2 M751.4,266.2 L752.5,261.4 M752.5,261.4 L752.9,256.9 M752.9,256.9 L752.5,252.8 M752.5,252.8 L751.4,248.9" fill="none" stroke="#A78BFA" stroke-opacity="0.68" stroke-width="1.45" stroke-linecap="round"/>
+  <path d="M761.4,433.7 L762.7,431.3 M762.7,431.3 L763.2,428.3 M763.2,428.3 L762.9,424.9 M762.9,424.9 L761.8,421.0 M761.8,421.0 L760.0,416.7 M760.0,416.7 L757.4,411.9 M757.4,411.9 L754.0,406.6 M754.0,406.6 L749.8,401.0 M749.8,401.0 L744.9,395.0 M744.9,395.0 L739.3,388.6 M739.3,388.6 L733.0,381.9 M733.0,381.9 L726.0,374.9 M726.0,374.9 L718.4,367.7 M718.4,367.7 L710.2,360.3 M710.2,360.3 L701.5,352.7 M701.5,352.7 L692.2,345.0 M692.2,345.0 L682.6,337.2 M682.6,337.2 L672.5,329.4 M672.5,329.4 L662.1,321.6 M662.1,321.6 L651.4,313.8 M651.4,313.8 L640.5,306.1 M640.5,306.1 L629.5,298.6 M629.5,298.6 L618.4,291.2 M618.4,291.2 L607.2,284.1 M607.2,284.1 L596.1,277.2 M596.1,277.2 L585.0,270.5 M585.0,270.5 L574.1,264.2 M574.1,264.2 L563.4,258.2 M563.4,258.2 L552.9,252.6 M552.9,252.6 L542.7,247.4 M542.7,247.4 L532.9,242.6 M532.9,242.6 L523.4,238.2 M523.4,238.2 L514.3,234.2 M514.3,234.2 L505.8,230.7 M505.8,230.7 L497.7,227.6 M497.7,227.6 L490.1,225.0 M490.1,225.0 L483.0,222.9 M483.0,222.9 L476.6,221.2 M713.0,430.4 L720.3,432.8 M720.3,432.8 L727.2,434.8 M727.2,434.8 L733.5,436.4 M733.5,436.4 L739.4,437.5 M739.4,437.5 L744.7,438.1 M744.7,438.1 L749.3,438.2 M749.3,438.2 L753.4,437.8 M753.4,437.8 L756.8,436.9 M756.8,436.9 L759.5,435.6 M759.5,435.6 L761.4,433.7" fill="none" stroke="#60A5FA" stroke-opacity="0.88" stroke-width="1.85" stroke-linecap="round"/>
+
+  <!-- Animated Valence Electron -->
+  <g class="electron-orb">
+    <circle r="10" fill="#60A5FA" fill-opacity="0.22"/>
+    <circle r="4.5" fill="#60A5FA" stroke="#161B22" stroke-width="1.8"/>
+  </g>
+
+  <!-- Callout: Orbital Shell -->
+  <g>
+    <polyline points="755.8,395.0 799.8,162 908,162"
+              fill="none" stroke="#60A5FA" stroke-width="1.1" stroke-opacity="0.78"/>
+    <circle cx="755.8" cy="395.0" r="2.2" fill="#60A5FA"/>
+    <text x="916" y="158" class="mono" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#60A5FA">ORBITAL SHELL (2p)</text>
+    <text x="916" y="173" class="mono" font-size="10" fill="#8B949E">ψₙₗₘ(r, θ, φ) · e⁻ trajectory</text>
+  </g>
+
+  <!-- Callout: Dopant / Defect Site -->
+  <g>
+    <polyline points="679.3,256.3 828,284 908,284"
+              fill="none" stroke="#FB7185" stroke-width="1.1" stroke-opacity="0.78"/>
+    <circle cx="679.3" cy="256.3" r="2.2" fill="#FB7185"/>
+    <text x="916" y="280" class="mono" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#FB7185">DOPANT SITE</text>
+    <text x="916" y="295" class="mono" font-size="10" fill="#8B949E">valence shift · (1, 1, 0)</text>
+  </g>
+
+  <!-- Callout: Core Atom -->
+  <g>
+    <polyline points="673.8,356.6 822,424 908,424"
+              fill="none" stroke="#34D399" stroke-width="1.1" stroke-opacity="0.78"/>
+    <circle cx="673.8" cy="356.6" r="2.2" fill="#34D399"/>
+    <text x="916" y="420" class="mono" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#34D399">COORDINATION NODE</text>
+    <text x="916" y="435" class="mono" font-size="10" fill="#8B949E">octahedral site · CN = 6</text>
+  </g>
+
+  <!-- Callout: Bravais Corner / Bond -->
+  <g>
+    <polyline points="569.5,208.9 372,188 292,188"
+              fill="none" stroke="#A78BFA" stroke-width="1.1" stroke-opacity="0.76"/>
+    <circle cx="569.5" cy="208.9" r="2.2" fill="#A78BFA"/>
+    <text x="284" y="184" text-anchor="end" class="mono" font-size="11" font-weight="700" letter-spacing="0.08em" fill="#A78BFA">BRAVAIS VERTEX</text>
+    <text x="284" y="199" text-anchor="end" class="mono" font-size="10" fill="#8B949E">covalent bond · a = 3.57 Å</text>
+  </g>
+  
+
+  <!-- Top Editorial Plate Header -->
+  <g transform="translate(36, 38)">
+    <text x="0" y="0" class="mono" font-size="10" font-weight="600" letter-spacing="0.16em" fill="#8B949E">FIG. 07 — DEEP OBSERVATORY</text>
+    <text x="0" y="24" class="sans" font-size="20" font-weight="700" letter-spacing="-0.02em" fill="#F1F5F9">Crystal Lattice &amp; Orbital Shells</text>
+    <text x="0" y="42" class="mono" font-size="11" fill="#CBD5E1">Bravais cubic unit cell  ·  Eₙ = −13.6 eV · Z²/n²</text>
+  </g>
+
+  <!-- Top-Right Telemetry Spec -->
+  <g transform="translate(1164, 42)" text-anchor="end">
+    <text x="0" y="0" class="mono" font-size="10" font-weight="600" letter-spacing="0.12em" fill="#8B949E">LATTICE &apos;CUBIC &apos;BRAVAIS</text>
+    <text x="0" y="18" class="mono" font-size="11" fill="#CBD5E1">a = <tspan fill="#F7CE5B" font-weight="700">3.57 Å</tspan> · Z = <tspan fill="#34D399" font-weight="700">27</tspan> · 2p³ orbital</text>
+  </g>
+
+  <!-- Bottom Margin Legend -->
+  <g transform="translate(36, 592)" class="mono" font-size="10" fill="#CBD5E1">
+    
+    <circle cx="5" cy="-3.5" r="4" fill="#F7CE5B"/>
+    <text x="15" y="0">Core Atom</text>
+    <circle cx="106" cy="-3.5" r="4" fill="#34D399"/>
+    <text x="116" y="0">Coordination Node</text>
+    <circle cx="256" cy="-3.5" r="4" fill="#FB7185"/>
+    <text x="266" y="0">Dopant Site</text>
+    <line x1="364" y1="-3.5" x2="386" y2="-3.5" stroke="#60A5FA" stroke-width="2"/>
+    <text x="394" y="0">Electron Orbital</text>
+  
+  </g>
+
+  <!-- Bottom-Right Watermark -->
+  <text x="1164" y="592" text-anchor="end" class="mono" font-size="10" letter-spacing="0.06em" fill="#8B949E">github.com/mahinigam/chemiverse</text>
+</svg>

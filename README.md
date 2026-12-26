@@ -1,5 +1,15 @@
 # Chemiverse
 
+<p align="center">
+  <a href="https://chemiverse-fawn.vercel.app">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/chemiverse-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./assets/chemiverse-light.svg" />
+      <img alt="chemiverse — adaptive editorial SVG plate" src="./assets/chemiverse-light.svg" width="100%" />
+    </picture>
+  </a>
+</p>
+
 **First-principles periodic system, universal reaction simulator, and 3D molecular/crystal instrument — built in plain ES modules with zero build step.**
 
 Stage any combination of elements (or type a formula/equation directly), adjust temperature (`1–6000 K`) and pressure (`0.1–100 bar`), and Chemiverse derives candidate species from element property tensors, minimizes Gibbs energy under exact atom conservation, balances the equation with exact rational arithmetic, plots normalized Ellingham `ΔG(T)` curves, audits every result live, and renders the resulting molecule or crystal in 3D.
